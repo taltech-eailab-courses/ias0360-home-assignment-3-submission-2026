@@ -60,3 +60,29 @@ pico_enable_stdio_usb(digit_recognition 1)
 pico_enable_stdio_uart(digit_recognition 0)
 pico_set_linker_script(digit_recognition ${CMAKE_CURRENT_SOURCE_DIR}/ldscripts/digit_recognition_memmap.ld)
 pico_add_extra_outputs(digit_recognition)
+
+
+add_executable(pin_recognition
+    pin_recognition.cpp
+    model/model.cpp
+    model/mnist_model_data.cpp
+)
+
+target_link_libraries(pin_recognition PRIVATE
+    lcd
+    font
+    config
+    pico_stdlib
+    hardware_spi
+    hardware_pwm
+    pico_multicore
+    pico-tflmicro
+)
+
+set_target_properties(pin_recognition PROPERTIES
+    COMPILE_FLAGS "-fno-rtti -fno-exceptions -fno-threadsafe-statics"
+)
+pico_enable_stdio_usb(pin_recognition 1)
+pico_enable_stdio_uart(pin_recognition 0)
+pico_set_linker_script(pin_recognition ${CMAKE_CURRENT_SOURCE_DIR}/ldscripts/digit_recognition_memmap.ld)
+pico_add_extra_outputs(pin_recognition)
