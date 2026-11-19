@@ -8,6 +8,9 @@ import tf_keras
 import tensorflow_model_optimization as tfmot
 import argparse
 
+MODEL_DIR = Path(__file__).resolve().parent
+ASSETS_DIR = MODEL_DIR / "assets"
+
 tf.random.set_seed(10)
 np.random.seed(10)
 
@@ -130,7 +133,7 @@ def train_model(x_train, y_train, x_test, y_test) -> None:
         verbose=2,
     )
 
-    model.save("mnist_cnn.h5")
+    model.save(ASSETS_DIR / "mnist_cnn.h5")
     print("Saved outputs model parameters")
 
 def evaluate_model(model, x_test, y_test) -> None:
@@ -224,7 +227,7 @@ def prune_and_quantize_model(model, x_train, y_train, x_test, y_test) -> None:
         metrics=["accuracy"],
     )
     _, pruned_accuracy = stripped_model.evaluate(x_test, y_test, verbose=0)
-    stripped_model.save("mnist_cnn_pruned.h5")
+    stripped_model.save(ASSETS_DIR / "mnist_cnn_pruned.h5")
 
     print(f"Pruned accuracy: {pruned_accuracy:.4f}")
     for weight in stripped_model.trainable_weights:
@@ -244,33 +247,35 @@ def prune_and_quantize_model(model, x_train, y_train, x_test, y_test) -> None:
     converter.inference_output_type = tf.int8
     tflite_model = converter.convert()
 
-    with open("model.tflite", "wb") as f:
+    tflite_path = ASSETS_DIR / "model.tflite"
+    with tflite_path.open("wb") as f:
         f.write(tflite_model)
 
     print(f"Pruned + quantized model size: {len(tflite_model) / 1024:.1f} KB")
     evaluate_tflite(tflite_model, x_test, y_test)
 
     result = subprocess.run(
-        ["xxd", "-i", "model.tflite"],
+        ["xxd", "-i", tflite_path.name],
         capture_output=True,
         text=True,
         check=True,
+        cwd=ASSETS_DIR,
     )
 
     c_array = result.stdout
     c_array = c_array.replace("model_tflite", "mnist_model_data")
-    c_array = c_array.replace("unsigned char", "alignas(8) const unsigned char", 1)
+    c_array = c_array.replace(
+        "unsigned char", "alignas(8) extern const unsigned char", 1
+    )
 
     import re
     c_array = re.sub(
         r"unsigned int mnist_model_data_len\s*=",
-        f"const int mnist_model_data_len =",
+        f"extern const int mnist_model_data_len =",
         c_array,
     )
 
-    c_array = '#include "mnist_model_data.h"\n\n' + c_array
-
-    with open("mnist_model_data.cpp", "w", encoding="utf-8") as f:
+    with (MODEL_DIR / "mnist_model_data.cpp").open("w", encoding="utf-8") as f:
         f.write(c_array)
 
     generated_length = len(tflite_model)
@@ -283,7 +288,7 @@ def main(args) -> None:
 
     train_model(x_train, y_train, x_test, y_test)
 
-    model = tf_keras.models.load_model("mnist_cnn.h5")
+    model = tf_keras.models.load_model(ASSETS_DIR / "mnist_cnn.h5")
 
     evaluate_model(model, x_test, y_test)
 

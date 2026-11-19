@@ -33,13 +33,13 @@ include_directories(
     ${CMAKE_CURRENT_LIST_DIR}/lib/font
     ${CMAKE_CURRENT_LIST_DIR}/lib/lcd
     ${CMAKE_CURRENT_LIST_DIR}/lib/pico-tflmicro
-    ${CMAKE_CURRENT_LIST_DIR}/model_c
+    ${CMAKE_CURRENT_LIST_DIR}/model
 )
 
 add_executable(digit_recognition
     digit_recognition.cpp
-    model_c/model.cpp
-    model_c/mnist_model_data.cpp
+    model/model.cpp
+    model/mnist_model_data.cpp
 )
 
 target_link_libraries(digit_recognition PRIVATE
