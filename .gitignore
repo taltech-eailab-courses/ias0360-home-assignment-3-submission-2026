@@ -1,0 +1,6 @@
+/build/
+/build-*/
+/lcd/build/
+/lcd/build-*/
+.DS_Store
+__pycache__/
