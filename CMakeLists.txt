@@ -26,6 +26,7 @@ add_subdirectory(lib/config)
 add_subdirectory(lib/font)
 add_subdirectory(lib/lcd)
 add_subdirectory(lib/pico-tflmicro)
+add_subdirectory(lib/context)
 
 include_directories(
     ${CMAKE_CURRENT_LIST_DIR}
@@ -36,13 +37,17 @@ include_directories(
     ${CMAKE_CURRENT_LIST_DIR}/model
 )
 
-add_executable(digit_recognition
-    digit_recognition.cpp
+
+
+
+
+add_executable(app1_pin_recognition
+    app1_pin_recognition.cpp
     model/model.cpp
     model/mnist_model_data.cpp
 )
 
-target_link_libraries(digit_recognition PRIVATE
+target_link_libraries(app1_pin_recognition PRIVATE
     lcd
     font
     config
@@ -51,24 +56,30 @@ target_link_libraries(digit_recognition PRIVATE
     hardware_pwm
     pico_multicore
     pico-tflmicro
+    context
 )
 
-set_target_properties(digit_recognition PROPERTIES
+set_target_properties(app1_pin_recognition PROPERTIES
     COMPILE_FLAGS "-fno-rtti -fno-exceptions -fno-threadsafe-statics"
 )
-pico_enable_stdio_usb(digit_recognition 1)
-pico_enable_stdio_uart(digit_recognition 0)
-pico_set_linker_script(digit_recognition ${CMAKE_CURRENT_SOURCE_DIR}/ldscripts/digit_recognition_memmap.ld)
-pico_add_extra_outputs(digit_recognition)
+pico_enable_stdio_usb(app1_pin_recognition 1)
+pico_enable_stdio_uart(app1_pin_recognition 0)
+pico_set_linker_script(app1_pin_recognition ${CMAKE_CURRENT_SOURCE_DIR}/ldscripts/pin_recognition_memmap.ld)
+pico_add_extra_outputs(app1_pin_recognition)
 
 
-add_executable(pin_recognition
-    pin_recognition.cpp
+
+
+
+
+
+add_executable(app2_digit_recognition
+    app2_digit_recognition.cpp
     model/model.cpp
     model/mnist_model_data.cpp
 )
 
-target_link_libraries(pin_recognition PRIVATE
+target_link_libraries(app2_digit_recognition PRIVATE
     lcd
     font
     config
@@ -77,12 +88,13 @@ target_link_libraries(pin_recognition PRIVATE
     hardware_pwm
     pico_multicore
     pico-tflmicro
+    context
 )
 
-set_target_properties(pin_recognition PROPERTIES
+set_target_properties(app2_digit_recognition PROPERTIES
     COMPILE_FLAGS "-fno-rtti -fno-exceptions -fno-threadsafe-statics"
 )
-pico_enable_stdio_usb(pin_recognition 1)
-pico_enable_stdio_uart(pin_recognition 0)
-pico_set_linker_script(pin_recognition ${CMAKE_CURRENT_SOURCE_DIR}/ldscripts/digit_recognition_memmap.ld)
-pico_add_extra_outputs(pin_recognition)
+pico_enable_stdio_usb(app2_digit_recognition 1)
+pico_enable_stdio_uart(app2_digit_recognition 0)
+pico_set_linker_script(app2_digit_recognition ${CMAKE_CURRENT_SOURCE_DIR}/ldscripts/digit_recognition_memmap.ld)
+pico_add_extra_outputs(app2_digit_recognition)

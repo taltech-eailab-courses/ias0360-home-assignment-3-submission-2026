@@ -12,6 +12,7 @@ extern "C" {
 }
 
 #include "model.h"
+#include "context.h"
 
 void digit_recognition_downsample(const uint8_t* src, int src_w, int src_h,
                                    uint8_t output[28][28]);
@@ -89,7 +90,7 @@ namespace {
     }
 
     void draw_status() {
-        GUI_DrawRectangle(0, kStatusY, 480, kStatusY + 30, BLACK, DRAW_EMPTY, DOT_PIXEL_2X2);
+        GUI_DrawRectangle(0, kStatusY-5, 480, kStatusY + 30, LCD_BACKGROUND, DRAW_FULL, DOT_PIXEL_2X2);
         GUI_DisString_EN(24, kStatusY, status_text, &Font16, WHITE, BLACK);
     }
 
@@ -174,16 +175,14 @@ namespace {
         draw_all_cells();
 
         if (all_match) {
+            clear_drawing();
             snprintf(status_text, sizeof(status_text), "LOGIN ALLOWED");
             draw_status();
-            sleep_ms(500);
+            sleep_ms(1000);
 
-            LCD_Clear(LCD_BACKGROUND);
-            GUI_DisString_EN(92, 118, "Digit sequence complete", &Font24, WHITE, BLACK);
-            GUI_DisString_EN(68, 150, "Application 2 will start here", &Font20, WHITE, BLACK);
-            sleep_ms(800);
-            clear_drawing();
-            redraw_all();
+            // Switch to application 2
+            printf("Jumping to the app2...\n");
+            jump_to_image(APP2_OFFSET);
         } else {
             snprintf(status_text, sizeof(status_text), "LOGIN REFUSED");
             draw_status();
@@ -219,7 +218,7 @@ void digit_recognition_downsample(const uint8_t* src, int src_w, int src_h,
     }
 }
 
-void digit_recognition_ui_init(void) {
+void pin_recognition_ui_init(void) {
     stdio_init_all();
     System_Init();
     sleep_ms(500);
@@ -237,9 +236,10 @@ void digit_recognition_ui_init(void) {
     redraw_all();
 }
 
-void digit_recognition_ui_loop(void) {
+void pin_recognition_ui_loop(void) {
     TP_Scan(0);
 
+    // If the screen is not being touched, reset the button_consumed flag and return
     if (!(tp_dev.chStatus & TP_PRESS_DOWN)) {
         return;
     }
@@ -247,11 +247,14 @@ void digit_recognition_ui_loop(void) {
     const int x = tp_draw.Xpoint;
     const int y = tp_draw.Ypoint;
 
+    
+
     spi_init(SPI_PORT, 10000000);
 
     const int cell_idx = find_cell(x, y);
     if (cell_idx >= 0) {
         mark_touch(cell_idx, x, y);
+        
     } else if (x >= 20 && x < 230 && y >= kFooterY && y < kFooterY + kButtonHeight) {
         clear_drawing();
         redraw_all();
@@ -264,10 +267,10 @@ void digit_recognition_ui_loop(void) {
 }
 
 int main(void) {
-    digit_recognition_ui_init();
+    pin_recognition_ui_init();
 
     while (true) {
-        digit_recognition_ui_loop();
+        pin_recognition_ui_loop();
         tight_loop_contents();
     }
 }

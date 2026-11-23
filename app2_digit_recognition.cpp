@@ -12,6 +12,7 @@ extern "C" {
 }
 
 #include "model.h"
+#include "context.h"
 
 void digit_recognition_downsample(uint8_t output[28][28]);
 
@@ -120,7 +121,7 @@ namespace {
     void draw_footer() {
         draw_button(11, kFooterY - 50, 148, 40, "CLEAR", RED);
         draw_button(169, kFooterY - 50, 148, 40, "RUN", GREEN);
-        draw_button(327, kFooterY - 50, 148, 40, "LOGIN", BLUE);
+        draw_button(327, kFooterY - 50, 148, 40, "LOGOUT", BLUE);
     }
 
 
@@ -182,16 +183,13 @@ namespace {
         printf("RUN pressed: predicted digit %d.\n", predicted);
     }
 
-    void handle_login() {
-    LCD_Clear(LCD_BACKGROUND);
-    GUI_DisString_EN(92, 118, "Digit sequence complete",
-                     &Font24, WHITE, BLACK);
-    GUI_DisString_EN(68, 150, "Application 2 will start here",
-                     &Font20, WHITE, BLACK);
-    sleep_ms(800);
-    redraw_all();
+    void handle_logout() {
+        
+        sleep_ms(1000);
 
-    printf("LOGIN pressed: context switching will be added after application 2 is created.\n");
+        // Switch to application 1
+        printf("Jumping to the app1...\n");
+        jump_to_image(APP1_OFFSET);
     }
 }
 
@@ -243,6 +241,12 @@ void digit_recognition_ui_init(void) {
 }
 
 void digit_recognition_ui_loop(void) {
+    if (!digit_model.setup()) {
+        printf("Failed to initialize TensorFlow Lite model.\n");
+    }
+
+    clear_drawing();
+    redraw_all();
     TP_Scan(0);
 
     if (!(tp_dev.chStatus & TP_PRESS_DOWN)) {
@@ -262,7 +266,7 @@ void digit_recognition_ui_loop(void) {
     } else if (x >= 169 && x < 317 && y >= kFooterY - 50 && y < kFooterY - 10) {
         handle_run();
     } else if (x >= 327 && x < 469 && y >= kFooterY - 50 && y < kFooterY - 10) {
-        handle_login();
+        handle_logout();
     }
 
     spi_init(SPI_PORT, 5000000);
