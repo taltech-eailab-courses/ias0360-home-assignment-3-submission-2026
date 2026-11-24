@@ -27,13 +27,25 @@ namespace {
     constexpr int kChartWidth = 196;
     constexpr int kChartHeight = 196;
 
+    constexpr int kPreviewScale = 3;
+    constexpr int kPreviewSize = 28 * kPreviewScale;
+
+    constexpr int kPreviewX = kChartX + 9; // + 103
+    constexpr int kPreviewY = kChartY + 7;
+
+    constexpr int kResultX = kChartX + 145;
+    constexpr int kResultY = kChartY + 42;
+    constexpr int kChartDividerY = kChartY + 98;
+
     constexpr int kFooterY = 320;
 
     TP_DEV tp_dev;
     TP_DRAW tp_draw;
     uint8_t drawing[kDrawingHeight][kDrawingWidth] = {};
+    uint8_t input_image[28][28] = {};
     float probabilities[10] = {};
     bool model_pending = true;
+    int predicted_digit = -1;
     DigitModel digit_model;
 
     // Header - title
@@ -64,46 +76,87 @@ namespace {
     }
 
 
-    // Center - probability chart
-    void draw_probability_chart() {
+    // Center - downsampled input and predicted digit
+    void draw_prediction_preview() {
         GUI_DrawRectangle(kChartX, kChartY,
                         kChartX + kChartWidth,
+                        kChartDividerY,
+                        BLACK, DRAW_EMPTY, DOT_PIXEL_1X1);
+
+        GUI_DisString_EN(kChartX + 8, kChartY - 15,
+                        "RESULT", &Font16, WHITE, BLACK);
+
+        GUI_DrawRectangle(kPreviewX, kPreviewY,
+                        kPreviewX + kPreviewSize,
+                        kPreviewY + kPreviewSize,
+                        BLACK, DRAW_EMPTY, DOT_PIXEL_1X1);
+
+        GUI_DrawRectangle(367, kPreviewY,
+                        kPreviewX + kPreviewSize + 94,
+                        kPreviewY + kPreviewSize,
+                        BLACK, DRAW_EMPTY, DOT_PIXEL_1X1);
+
+        if (!model_pending) {
+            for (int y = 0; y < 28; ++y) {
+                for (int x = 0; x < 28; ++x) {
+                    if (input_image[y][x] != 0) {
+                        GUI_DrawRectangle(
+                            kPreviewX + x * kPreviewScale,
+                            kPreviewY + y * kPreviewScale,
+                            kPreviewX + (x + 1) * kPreviewScale,
+                            kPreviewY + (y + 1) * kPreviewScale,
+                            BLACK, DRAW_FULL, DOT_PIXEL_1X1);
+                    }
+                }
+            }
+
+            char digit_text[8];
+            snprintf(digit_text, sizeof(digit_text), "%d", predicted_digit);
+            GUI_DisString_EN(kResultX-10, kResultY-5,
+                            digit_text, &Font24, WHITE, BLUE);
+        }
+    }
+
+    // Center - compact probability chart
+    void draw_probability_chart() {
+        const int chart_top = kChartDividerY + 2;
+        const int chart_height = kChartY + kChartHeight - chart_top;
+
+        GUI_DrawRectangle(kChartX, chart_top,
+                        kChartX + kChartWidth,
                         kChartY + kChartHeight,
-                        BLACK, DRAW_EMPTY, DOT_PIXEL_2X2);
+                        BLACK, DRAW_EMPTY, DOT_PIXEL_1X1);
 
-        GUI_DisString_EN(kChartX + 28, kChartY - 15,
-                        "PROBABILITIES", &Font16, WHITE, BLACK);
-
-        const int label_x = kChartX + 8;
-        const int bar_x = kChartX + 38;
+        const int label_x = kChartX + 4;
+        const int bar_x = kChartX + 26;
         const int bar_width = kChartWidth - 52;
-        const int row_height = kChartHeight / 10;
+        const int row_height = chart_height / 10;
 
         for (int digit = 0; digit < 10; ++digit) {
             char label[3];
             snprintf(label, sizeof(label), "%d", digit);
-            const int row_y = kChartY + digit * row_height + 5;
+            const int row_y = chart_top + digit * row_height + 3;
 
-            GUI_DisString_EN(label_x, row_y + 2, label,
-                            &Font16, WHITE, BLACK);
-            GUI_DrawRectangle(bar_x, row_y,
+            GUI_DisString_EN(label_x, row_y, label,
+                            &Font12, WHITE, BLACK);
+            GUI_DrawRectangle(bar_x, row_y+1,
                             bar_x + bar_width,
-                            row_y + row_height - 4,
+                            row_y + row_height - 2,
                             BLUE, DRAW_EMPTY, DOT_PIXEL_1X1);
 
             if (!model_pending) {
                 int filled = static_cast<int>(probabilities[digit] * bar_width);
                 if (filled > 0) {
-                    GUI_DrawRectangle(bar_x, row_y,
+                    GUI_DrawRectangle(bar_x-1, row_y,
                                     bar_x + filled,
                                     row_y + row_height - 4,
-                                    GREEN, DRAW_FULL, DOT_PIXEL_1X1);
+                                    BLUE, DRAW_FULL, DOT_PIXEL_1X1);
                 }
 
                 char percent[8];
                 snprintf(percent, sizeof(percent), "%3d%%",
                         static_cast<int>(probabilities[digit] * 100.0f));
-                GUI_DisString_EN(bar_x + bar_width + 2, row_y + 1, percent,
+                GUI_DisString_EN(bar_x + bar_width - 4, row_y-1, percent,
                                 &Font12, WHITE, BLACK);
             }
         }
@@ -129,14 +182,17 @@ namespace {
     void redraw_all() {
         draw_header();
         draw_drawing_area();
+        draw_prediction_preview();
         draw_probability_chart();
         draw_footer();
     }
 
     void clear_drawing() {
         std::memset(drawing, 0, sizeof(drawing));
+        std::memset(input_image, 0, sizeof(input_image));
         std::memset(probabilities, 0, sizeof(probabilities));
         model_pending = true;
+        predicted_digit = -1;
     }
 
     bool touch_is_in_drawing(int x, int y) {
@@ -147,9 +203,10 @@ namespace {
     void mark_touch(int x, int y) {
         const int local_x = x - kDrawingX;
         const int local_y = y - kDrawingY;
+        const bool had_result = !model_pending;
 
-        for (int dy = -2; dy <= 2; ++dy) {
-            for (int dx = -2; dx <= 2; ++dx) {
+        for (int dy = -4; dy <= 4; ++dy) {
+            for (int dx = -4; dx <= 4; ++dx) {
                 const int px = local_x + dx;
                 const int py = local_y + dy;
                 if (px >= 0 && px < kDrawingWidth && py >= 0 && py < kDrawingHeight) {
@@ -161,10 +218,13 @@ namespace {
         }
 
         model_pending = true;
+        if (had_result) {
+            draw_prediction_preview();
+            draw_probability_chart();
+        }
     }
 
     void handle_run() {
-        uint8_t input_image[28][28] = {};
         digit_recognition_downsample(input_image);
 
         if (!digit_model.set_input_image(input_image)) {
@@ -178,7 +238,9 @@ namespace {
             return;
         }
 
+        predicted_digit = predicted;
         model_pending = false;
+        draw_prediction_preview();
         draw_probability_chart();
         printf("RUN pressed: predicted digit %d.\n", predicted);
     }
@@ -212,7 +274,7 @@ void digit_recognition_downsample(uint8_t output[28][28]) {
             }
 
             const int area = (y1 - y0) * (x1 - x0);
-            output[out_y][out_x] = ink * 2 >= area ? 255 : 0;
+            output[out_y][out_x] = ink * 10 >= area ? 255 : 0;
         }
     }
 }
@@ -241,12 +303,6 @@ void digit_recognition_ui_init(void) {
 }
 
 void digit_recognition_ui_loop(void) {
-    if (!digit_model.setup()) {
-        printf("Failed to initialize TensorFlow Lite model.\n");
-    }
-
-    clear_drawing();
-    redraw_all();
     TP_Scan(0);
 
     if (!(tp_dev.chStatus & TP_PRESS_DOWN)) {
