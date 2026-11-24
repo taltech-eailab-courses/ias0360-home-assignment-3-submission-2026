@@ -60,7 +60,7 @@ namespace {
         GUI_DrawRectangle(kDrawingX, kDrawingY,
                         kDrawingX + kDrawingWidth,
                         kDrawingY + kDrawingHeight,
-                        BLACK, DRAW_EMPTY, DOT_PIXEL_2X2);
+                        BLACK, DRAW_EMPTY, DOT_PIXEL_1X1);
 
         GUI_DisString_EN(kDrawingX + 50, kDrawingY - 15,
                         "DRAW DIGIT", &Font16, WHITE, BLACK);
@@ -101,8 +101,8 @@ namespace {
                 for (int x = 0; x < 28; ++x) {
                     if (input_image[y][x] != 0) {
                         GUI_DrawRectangle(
-                            kPreviewX + x * kPreviewScale,
-                            kPreviewY + y * kPreviewScale,
+                            kPreviewX + x * kPreviewScale-1,
+                            kPreviewY + y * kPreviewScale-1,
                             kPreviewX + (x + 1) * kPreviewScale,
                             kPreviewY + (y + 1) * kPreviewScale,
                             BLACK, DRAW_FULL, DOT_PIXEL_1X1);

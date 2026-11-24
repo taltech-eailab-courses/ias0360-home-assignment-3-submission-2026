@@ -155,22 +155,53 @@ def evaluate_model(model, x_test, y_test) -> None:
     # print(f"Predictions: {predictions}")    
     print(f"Average prediction time: {average_time_ms:.2f} ms")
 
-def evaluate_tflite(tflite_model: bytes, x_test, y_test) -> None:
-    """Check quantized-model accuracy and report input/output tensor types."""
+def convert_int8_tflite(model, x_train):
+    def representative_dataset():
+        for i in range(200):
+            yield [x_train[i:i + 1]]
+
+    converter = tf.lite.TFLiteConverter.from_keras_model(model)
+    converter.optimizations = [
+        tf.lite.Optimize.DEFAULT,
+        tf.lite.Optimize.EXPERIMENTAL_SPARSITY,
+    ]
+    converter.representative_dataset = representative_dataset
+    converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+    converter.inference_input_type = tf.int8
+    converter.inference_output_type = tf.int8
+    return converter.convert()
+
+
+def convert_float_tflite(model):
+    converter = tf.lite.TFLiteConverter.from_keras_model(model)
+    converter.optimizations = [tf.lite.Optimize.EXPERIMENTAL_SPARSITY]
+    return converter.convert()
+
+
+def evaluate_tflite(tflite_model: bytes, x_test, y_test, model_label: str) -> None:
+    """Evaluate a float or quantized TFLite model."""
     interpreter = tf.lite.Interpreter(model_content=tflite_model)
     interpreter.allocate_tensors()
 
     input_details = interpreter.get_input_details()[0]
     output_details = interpreter.get_output_details()[0]
-    input_scale, input_zero_point = input_details["quantization"]
+    input_dtype = input_details["dtype"]
+    is_quantized_input = np.issubdtype(input_dtype, np.integer)
+    if is_quantized_input:
+        input_scale, input_zero_point = input_details["quantization"]
 
     correct = 0
     start = time.perf_counter()
 
     for image, label in zip(x_test, y_test):
-        quantized = np.round(image / input_scale + input_zero_point)
-        quantized = np.clip(quantized, -128, 127).astype(np.int8)
-        interpreter.set_tensor(input_details["index"], quantized[np.newaxis, ...])
+        if is_quantized_input:
+            quantized = np.round(image / input_scale + input_zero_point)
+            limits = np.iinfo(input_dtype)
+            input_tensor = np.clip(quantized, limits.min, limits.max).astype(input_dtype)
+        else:
+            input_tensor = np.asarray(image, dtype=input_dtype)
+
+        interpreter.set_tensor(input_details["index"], input_tensor[np.newaxis, ...])
         interpreter.invoke()
         prediction = np.argmax(interpreter.get_tensor(output_details["index"])[0])
         correct += int(prediction == label)
@@ -179,22 +210,28 @@ def evaluate_tflite(tflite_model: bytes, x_test, y_test) -> None:
     accuracy = correct / len(y_test)
     latency_ms = elapsed * 1000 / len(y_test)
 
-    print(f"Quantized accuracy: {accuracy:.4f}")
-    print(f"Quantized latency: {latency_ms:.3f} ms/image")
-    print(f"Input dtype: {input_details['dtype']}, output dtype: {output_details['dtype']}")
-    print(f"Input quantization: scale={input_scale}, zero_point={input_zero_point}")
+    print("\n-----------------")
+    print(f"{model_label} accuracy: {accuracy:.4f}")
+    print(f"{model_label} latency: {latency_ms:.3f} ms/image")
+    print(f"{model_label} size: {len(tflite_model)/1024:.2f} KB")
+    print("-----------------\n")
 
 
 def prune_and_quantize_model(model, x_train, y_train, x_test, y_test) -> None:
-    """Prune at 50%, strip pruning wrappers, and create an int8 TFLite model."""
+    """Compare original float, pruned float, and pruned int8 TFLite models."""
     batch_size = 64
-    prune_epochs = 2
+    prune_epochs = 15
     end_step = int(np.ceil(len(x_train) / batch_size)) * prune_epochs
+
+    # Evalute the original float TFLite model
+    baseline_float_tflite = convert_float_tflite(model)
+    (ASSETS_DIR / "model_baseline_float.tflite").write_bytes(baseline_float_tflite)
+    evaluate_tflite(baseline_float_tflite, x_test, y_test, "Original float TFLite")
 
     pruning_params = {
         "pruning_schedule": tfmot.sparsity.keras.PolynomialDecay(
             initial_sparsity=0.0,
-            final_sparsity=0.5,
+            final_sparsity=0.7,
             begin_step=0,
             end_step=end_step,
         )
@@ -229,30 +266,18 @@ def prune_and_quantize_model(model, x_train, y_train, x_test, y_test) -> None:
     _, pruned_accuracy = stripped_model.evaluate(x_test, y_test, verbose=0)
     stripped_model.save(ASSETS_DIR / "mnist_cnn_pruned.h5")
 
-    print(f"Pruned accuracy: {pruned_accuracy:.4f}")
-    for weight in stripped_model.trainable_weights:
-        if "kernel" in weight.name:
-            sparsity = np.mean(weight.numpy() == 0)
-            print(f"  {weight.name}: {sparsity:.1%} zeros")
 
-    def representative_dataset():
-        for i in range(200):
-            yield [x_train[i:i + 1]]
 
-    converter = tf.lite.TFLiteConverter.from_keras_model(stripped_model)
-    converter.optimizations = [tf.lite.Optimize.DEFAULT]
-    converter.representative_dataset = representative_dataset
-    converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-    converter.inference_input_type = tf.int8
-    converter.inference_output_type = tf.int8
-    tflite_model = converter.convert()
+    # Evalute the pruned float TFLite model
+    pruned_float_tflite = convert_float_tflite(stripped_model)
+    (ASSETS_DIR / "model_pruned_float.tflite").write_bytes(pruned_float_tflite)
+    evaluate_tflite(pruned_float_tflite, x_test, y_test, "Pruned float TFLite")
 
+    # Evaluate the quantized int8 TFLite model
+    quantized_tflite_model = convert_int8_tflite(stripped_model, x_train)
     tflite_path = ASSETS_DIR / "model.tflite"
-    with tflite_path.open("wb") as f:
-        f.write(tflite_model)
-
-    print(f"Pruned + quantized model size: {len(tflite_model) / 1024:.1f} KB")
-    evaluate_tflite(tflite_model, x_test, y_test)
+    tflite_path.write_bytes(quantized_tflite_model)
+    evaluate_tflite(quantized_tflite_model, x_test, y_test, "Pruned int8 TFLite")
 
     result = subprocess.run(
         ["xxd", "-i", tflite_path.name],
@@ -278,7 +303,7 @@ def prune_and_quantize_model(model, x_train, y_train, x_test, y_test) -> None:
     with (MODEL_DIR / "mnist_model_data.cpp").open("w", encoding="utf-8") as f:
         f.write(c_array)
 
-    generated_length = len(tflite_model)
+    generated_length = len(quantized_tflite_model)
     print(f"Wrote mnist_model_data.cpp ({generated_length} bytes)")
 
 
