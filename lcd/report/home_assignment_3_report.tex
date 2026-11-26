@@ -15,10 +15,10 @@
   colorlinks=true,
   linkcolor=blue,
   urlcolor=blue,
-  pdftitle={Home Assignment 3: Digit Login, OCR and Context Switching}
+  pdftitle={Home Assignment 3: MNIST LCD Deployment and Context Switching}
 }
 
-\title{Home Assignment 3: Digit Login, OCR and Context Switching}
+\title{Home Assignment 3: MNIST LCD Deployment and Context Switching}
 \author{\IEEEauthorblockN{Jordán Fernández Ruiz}
 \IEEEauthorblockA{UNI-ID: \texttt{262754IV}\\
 Tallinn University of Technology}}
@@ -27,23 +27,45 @@ Tallinn University of Technology}}
 \maketitle
 
 \begin{abstract}
-This report describes two applications running on a Raspberry Pi Pico~W with
-an LCD touch screen. The first one asks the user to draw four digits and uses
-a small neural network to check them. When the login works, the Pico jumps to
-the second application, which sends a handwritten letter to an OCR server.
-The model reaches 99.24\% on the MNIST test set but only 67.7\% (111 of 164)
-on digits drawn on the board. Sending the OCR image in chunks failed in 7 of
-492 requests. Both context switches (to the second application and back) were
-tried on the board.
+This report describes an LCD-based MNIST authentication application and a
+second application for server-side handwriting recognition. The mandatory
+application embeds a fully quantized TensorFlow Lite model in Raspberry Pi
+Pico firmware, preprocesses touch-screen drawings, and compares predictions
+with the expected digits. Authentication also controls context switching to
+the second application. The optional application downsamples a drawing, saves
+it to an SD card, and uploads numbered chunks to an OCR service. The embedded
+model achieves 99.24\% accuracy on the 10,000-image MNIST test set. This
+dataset result is not a measurement of new touch-screen drawings. The Pico
+test recorded 111 correct predictions in 164 newly drawn attempts (67.7\%).
+OCR upload to the course server was measured for 12 chunk-size/delay combinations: 7 of 492 requests failed, only with 256- and 512-byte chunks.
 \end{abstract}
 
-\section{Overview}
-Figure~\ref{fig:system} shows the two applications. In the first one, the
-user draws four digits, the model predicts them, and if they match the
-expected code the Pico starts the second application. In the second one, the
-user draws a letter, the Pico saves it on the SD card and sends it to a
-server that returns the recognized text. \textbf{MENU $\rightarrow$ LOGOUT}
-goes back to the first application.
+\begin{IEEEkeywords}
+MNIST, TensorFlow Lite Micro, Raspberry Pi Pico, quantization, context
+switching, chunked HTTP
+\end{IEEEkeywords}
+
+\section{Introduction}
+Homework 3 combines model inference, touch-screen input, and application
+context switching on a Raspberry Pi Pico. The mandatory application uses a
+compact MNIST classifier to authenticate four handwritten digits. A second,
+optional application prepares a larger handwritten image and sends it to a
+server for OCR. The server is external to this firmware project; the Pico
+communicates with it through the \texttt{/api/v1/ocr\_chunked} endpoint.
+
+The implementation retrains the initial CNN from Homework 2 and follows the
+TensorFlow Lite Micro deployment workflow from the course labs
+\cite{tflm,course}. It separates results measured on the MNIST test set from
+measurements that require the evaluation board. This distinction is important:
+dataset accuracy does not establish how well a user-drawn digit is classified
+by the complete touch-screen pipeline.
+
+\section{System Overview}
+Figure~\ref{fig:system} summarizes the two applications and their context
+switches. The digit application processes input on Core 0 while Core 1 handles
+the LCD and touch interface. The letter application uses the same division:
+Core 1 copies the captured bitmap and notifies Core 0; Core 0 preprocesses and
+saves it, then performs the network requests.
 
 \begin{figure*}[!t]
 \centering
@@ -59,26 +81,26 @@ goes back to the first application.
   },
   arrow/.style={-{Latex[length=2mm]}, semithick}
 ]
-\node[app] (digitapp) at (0,0) {Application 1: digit login};
+\node[app] (digitapp) at (0,0) {Sub-application 1: MNIST authentication};
 \node[stage] (capture) at (-6,-1.1) {Draw four digits\\on the LCD};
 \node[stage] (preprocess) at (-3,-1.1)
   {$84\times84$ to $28\times28$\\and int8 quantization};
 \node[stage] (inference) at (0,-1.1) {TFLite Micro\\inference};
 \node[stage] (auth) at (3,-1.1)
-  {Check expected digits\\and 3-digit sequence};
-\node[stage] (switch) at (6,-1.1) {Login OK;\\jump to app 2};
+  {Validate expected digits\\and consecutive sequence};
+\node[stage] (switch) at (6,-1.1) {Authenticate;\\jump to app 2};
 \draw[arrow] (capture) -- (preprocess);
 \draw[arrow] (preprocess) -- (inference);
 \draw[arrow] (inference) -- (auth);
 \draw[arrow] (auth) -- (switch);
 
-\node[app] (letterapp) at (0,-2.6) {Application 2: letter OCR};
+\node[app] (letterapp) at (0,-2.6) {Sub-application 2: server-side OCR};
 \node[stage] (lettercapture) at (-6,-3.7)
   {Draw letter\\on the LCD};
 \node[stage] (letterpre) at (-3,-3.7)
-  {Reduce to\\$180\times60$};
-\node[stage] (sd) at (0,-3.7) {Save on SD; read\\in chunks};
-\node[stage] (server) at (3,-3.7) {Send chunks;\\show OCR text};
+  {Core 0 reduces\\to $180\times60$};
+\node[stage] (sd) at (0,-3.7) {Save on SD; read\\numbered chunks};
+\node[stage] (server) at (3,-3.7) {POST chunks;\\display OCR result};
 \node[stage] (logout) at (6,-3.7) {MENU $\rightarrow$ LOGOUT;\\jump to app 1};
 \draw[arrow] (lettercapture) -- (letterpre);
 \draw[arrow] (letterpre) -- (sd);
@@ -86,61 +108,94 @@ goes back to the first application.
 \draw[arrow] (server) -- (logout);
 \end{tikzpicture}
 }
-\caption{The two applications and how they switch. The OCR is done by the
-course server, not by the Pico.}
+\caption{Data paths and context transitions. The server performs the final
+OCR inference; that server implementation is outside this repository.}
 \label{fig:system}
 \end{figure*}
 
-\section{Application 1: Digit Login}
-\subsection{The model}
-The model is the Homework~2 CNN, retrained (the old weights were not saved)
-and converted to a fully int8 TFLite model of 63,456 bytes
-(Table~\ref{tab:model}). It was trained with Adam (learning rate 0.001, batch
-size 128, 100 epochs), following the course labs \cite{tflm,course}.
+\section{MNIST Authentication Application}
+\subsection{Model and TFLite representation}
+The firmware embeds a newly trained version of the initial Homework 2 CNN as
+a full-int8 TFLite model. The original weights were not saved, so this run
+uses the same architecture and training settings but is not the same model.
+Training used Adam with learning rate 0.001, batch size 128, and 100 epochs.
+Its layers and tensor representation are listed in
+Table~\ref{tab:model}. The model file is 63,456 bytes. The firmware registers
+only the operators used by the network: \texttt{CONV\_2D},
+\texttt{MAX\_POOL\_2D}, \texttt{RESHAPE}, \texttt{FULLY\_CONNECTED}, and
+\texttt{SOFTMAX}.
 
 \begin{table}[!t]
 \centering
-\caption{Model summary.}
+\caption{Embedded MNIST model and tensor metadata.}
 \label{tab:model}
 \small
 \begin{tabular}{@{}ll@{}}
 \toprule
-Item & Value \\
+Item & Configuration \\
 \midrule
-Input & $28\times28$ image, int8 \\
-Layers & Conv 16, Pool, Conv 32, Pool, Dense 64 \\
-Output & 10 classes \\
-Size & 63,456 bytes \\
-MNIST test accuracy & 99.24\% (9,924/10,000) \\
-Memory used (arena) & 15,892 bytes \\
-Time per prediction & 80 ms \\
+Input & $1\times28\times28\times1$, int8 \\
+Convolution 1 & 16 filters, $3\times3$, ReLU \\
+Pooling 1 & Max pooling \\
+Convolution 2 & 32 filters, $3\times3$, ReLU \\
+Pooling 2 & Max pooling \\
+Classifier & Reshape; Dense 64, ReLU \\
+Output & 10-class softmax, int8 \\
+Input quantization & scale 0.0039215689, zero point $-128$ \\
+Output quantization & scale 0.00390625, zero point $-128$ \\
+Embedded model size & 63,456 bytes \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{How it runs on the Pico}
-The screen collects an $84\times84$ black-and-white drawing. Every
-$3\times3$ block becomes one pixel, which gives the $28\times28$ input of the
-model. The values are then converted to int8 (quantization) using the scale
-and zero point stored in the model, so the Pico only works with small
-integers. The predicted digit is the output with the highest value.
+\subsection{Touch preprocessing and inference}
+The digit interface collects an $84\times84$ binary bitmap. Each $3\times3$
+region is reduced to one pixel: if any source pixel is touched, the output
+pixel is set to 255; otherwise it is zero. This produces the model's
+$28\times28$ spatial input. Each pixel is normalized and quantized using the
+input tensor parameters:
+\[
+q_i = \operatorname{clip}\left(
+  \operatorname{round}\left(\frac{p_i/255}{s}\right)+z,\,-128,\,127
+\right),
+\]
+where $p_i$ is the preprocessed pixel, $s$ is the tensor scale, and $z$ is
+the zero point. Both quantization parameters are read from the model tensor.
+Inference selects the output index with the largest int8 value.
 
-\subsection{Results on the board}
-We drew 164 new digits on the board, which is more than the 50 required.
-Table~\ref{tab:digit-board} shows that 111 were correct (67.7\%). This is much
-lower than the 99.24\% on MNIST. Possible reasons are different handwriting,
-thick or off-center strokes, touch noise and the black-and-white reduction;
-we did not measure each one. The worst digit was 5 (6 of 15, 40\%), followed
-by 6 (7 of 15).
+The MNIST test-set measurement was 9,924 correct predictions out of 10,000,
+or 99.24\%. This is a software evaluation of the TFLite model on MNIST, not
+an evaluation of the deployed Pico touch-screen pipeline. The firmware
+reserves a 64 KiB tensor arena and prints the actual arena usage after
+allocation. On the Pico, the model used 15,892 bytes of that arena. The
+test application reported an average inference latency of 80,153 microseconds
+over 164 predictions.
 
-\begin{table}[!t]
+\subsection{Authentication and context transition}
+The application collects four digits and compares each prediction with its
+predefined expected digit. A failed or invalid prediction does not authenticate
+the user. The context-switch condition additionally requires the configured
+three-digit sequence to be predicted consecutively and in order. When both
+conditions pass, the firmware calls the context-switch routine and boots the
+letter application. This keeps the application transition behind successful
+authentication rather than treating any matching sequence as a login.
+
+The independent digit test records correct predictions by expected class,
+overall correct/attempted counts, worst-performing observed class, and
+per-sample inference latency. Each login evaluates four inputs. The reported
+serial output recorded 164 attempts, shown in Table~\ref{tab:digit-board}.
+The tester confirmed that every attempt was drawn anew, including repetitions
+of the same digit class. The test therefore exceeds the minimum of 50
+real-time samples.
+
+\begin{table*}[!t]
 \centering
-\caption{Digits drawn on the board.}
+\caption{Pico touch-screen inference counts reported by the test application.}
 \label{tab:digit-board}
 \small
-\begin{tabular}{@{}c r r r@{}}
+\begin{tabular}{@{}c r r c@{}}
 \toprule
-Digit & Attempts & Correct & Accuracy \\
+Expected digit & Attempts & Correct & Accuracy \\
 \midrule
 0 & 17 & 15 & 88.2\% \\
 1 & 17 & 13 & 76.5\% \\
@@ -156,7 +211,14 @@ Digit & Attempts & Correct & Accuracy \\
 Total & 164 & 111 & 67.7\% \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
+
+Digit 5 was the worst observed class, with 6 correct predictions in 15
+attempts, followed by digit 6 with 7/15. The 67.7\% touch-screen result is
+well below the 99.24\% MNIST test score. Differences in handwriting style,
+centering, stroke thickness, touch noise, and the binary downsampling may
+contribute, but their individual effects were not measured. The results are
+from this test run and may not generalize to other handwriting styles.
 
 \begin{figure}[!t]
 \centering
@@ -168,157 +230,241 @@ Total & 164 & 111 & 67.7\% \\
 \includegraphics[width=\linewidth]{figures/screen_3526.jpg}\\
 {\scriptsize (b) Predicted 2, 5, 8, 4}
 \end{minipage}
-\caption{Digit login. The expected code is 2, 5, 1, 4. The ``1'' was read as
-8, so the login was refused.}
+\caption{Digit authentication application on the Pico W (expected code 2, 5, 1, 4).}
 \label{fig:digits}
 \end{figure}
 
-\subsection{Login and switching rule}
-The login works only if all four digits are predicted correctly. The first
-three digits of the code (2, 5, 1) must also be recognized one after another
-in order; this is the ``three gestures in series'' that starts application 2.
+Figure~\ref{fig:digits} shows the login screen and one attempt in which the ``1'' was misread as 8, so the login was refused.
 
-\section{Application 2: Letter OCR}
-The user draws a letter in a $380\times140$ box and presses \textbf{SEND}.
-The Pico reduces the drawing to $180\times60$ (10,800 bytes), saves it on the
-SD card and sends it to the course server in small chunks, one HTTP request
-each. The last response contains the recognized text, which is shown on the
-screen (Figure~\ref{fig:ocr}). If Wi-Fi is not available, the drawing is only
-saved on the SD card.
+\section{Handwriting OCR Application}
+\subsection{Capture, preprocessing, and SD storage}
+The letter application captures a $380\times140$ bitmap on Core 1. Pressing
+\textbf{SEND} copies the raw bitmap to the shared inference structure and
+signals Core 0. Core 0 reduces it to $180\times60$ by max pooling: an output
+pixel is one if any source pixel in its corresponding region is set. The
+result contains 10,800 bytes and is written to \texttt{letter\_ocr.bin} on the
+SD card before upload.
+
+If Wi-Fi configuration or connection is unavailable, the application still
+saves the processed image locally and skips the upload. The HTTP host, Wi-Fi
+settings, request ID prefix, chunk size, and delay are build-time CMake
+options; credentials are not embedded in source code.
+
+\subsection{Chunked HTTP requests}
+The client reads the saved file in chunks and sends one JSON POST request per
+chunk. Each request includes \texttt{request\_id}, a zero-based
+\texttt{packet\_index}, \texttt{total\_packets}, and an \texttt{x} string
+containing the comma-separated pixel values. The default chunk size is 1,024
+bytes and the default delay between requests is 100 ms. The final response's
+\texttt{data} string is displayed on the LCD. Each request has a 20-second
+connection/response timeout.
+
+The firmware records request count, failed responses, average request
+latency, and total transfer time. Average request latency is computed from
+the durations of the POST calls; total transfer time also includes the
+configured delays. The test application sends each drawing once for every
+combination of chunk size 256, 512, 1,024, and 2,048 bytes and delay 0, 100,
+and 250 ms, so all rows compare the same image. The experiment ran on a
+Pico~W against the course server \texttt{taltech-mles-app.ngrok.io} over HTTP.
+Two drawings were sent (2 runs per row). The server returned ``a'' and ``7)'',
+so the free-hand letters were recognized poorly; this does not affect the
+request statistics. A failed request is an HTTP error, a timeout, or a
+DNS failure.
+
+\begin{table*}[!t]
+\centering
+\caption{OCR upload measurements by chunk size and inter-request delay (2 runs per row).}
+\label{tab:ocr-results}
+\small
+\begin{tabular}{@{}r r r r r r r@{}}
+\toprule
+Chunk (B) & Delay (ms) & Requests & Failed & Avg request (ms) & Avg transfer (s) & Valid runs \\
+\midrule
+256 & 0 & 86 & 0 & 326 & 14.2 & 2/2 \\
+256 & 100 & 86 & 3 & 326 & 18.5 & 1/2 \\
+256 & 250 & 86 & 0 & 375 & 26.9 & 2/2 \\
+512 & 0 & 44 & 2 & 323 & 7.3 & 1/2 \\
+512 & 100 & 44 & 2 & 329 & 9.5 & 1/2 \\
+512 & 250 & 44 & 0 & 368 & 13.5 & 2/2 \\
+1,024 & 0 & 22 & 0 & 452 & 5.1 & 2/2 \\
+1,024 & 100 & 22 & 0 & 467 & 6.2 & 2/2 \\
+1,024 & 250 & 22 & 0 & 536 & 8.5 & 2/2 \\
+2,048 & 0 & 12 & 0 & 456 & 2.8 & 2/2 \\
+2,048 & 100 & 12 & 0 & 464 & 3.4 & 2/2 \\
+2,048 & 250 & 12 & 0 & 468 & 4.1 & 2/2 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The server-side process that combines packets and performs OCR is provided by
+the course service and is not included in this repository, so the table
+measures the complete client--server request, not a standalone Pico inference.
+
+The average time per request is about 0.32--0.37~s for 256- and 512-byte
+chunks and 0.45--0.54~s for 1,024- and 2,048-byte chunks, so it is dominated
+by the network round trip rather than by payload size. Total transfer time
+therefore scales with the number of requests: 2,048-byte chunks need about
+3~s, while 256-byte chunks need 14--27~s. A delay adds
+$(\text{requests}-1)\times\text{delay}$ to the total and did not reduce the
+failure rate. Seven of 492 requests (1.4\%) failed, all with 256- or 512-byte
+chunks. A lost chunk also makes the final request fail, because the server
+then rebuilds an incomplete image (``Invalid image size''), so a failed run
+usually shows two failures. No failures occurred with 1,024- or 2,048-byte
+chunks, but with two runs per row and a shared server this is not a
+statistically conclusive ranking. Larger chunks are preferable for speed;
+1,024 bytes was the default. After roughly 500 consecutive requests the
+firmware occasionally stopped with an lwIP \texttt{tcp\_write} assertion, so
+only complete 12-combination runs are reported.
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{figures/screen_3509.jpg}
-\caption{Letter application: the word ``hola'' was read as ``Tyla''.}
+\caption{Letter application: drawn word ``hola'' and OCR result ``Tyla''.}
 \label{fig:ocr}
 \end{figure}
 
-\subsection{Chunk size and delay test}
-We sent the same drawing with chunk sizes of 256, 512, 1,024 and 2,048 bytes
-and delays of 0, 100 and 250 ms between requests, using two drawings
-(Table~\ref{tab:ocr-results}).
+\section{Context Switching and Flash Layout}
+The digit image is linked at XIP address \texttt{0x10000000}. The vector table
+follows the 256-byte boot stage, so the context-switch routine returns to the
+digit application at offset \texttt{0x100}. The letter application is linked
+at address \texttt{0x10140000}, corresponding to \texttt{0x140000} from the
+start of flash. The linker regions and deployment script use these locations.
 
 \begin{table}[!t]
 \centering
-\caption{OCR upload test (2 runs per row; times are averages).}
-\label{tab:ocr-results}
+\caption{Flash allocation for the two Pico applications.}
+\label{tab:flash}
 \small
-\begin{tabular}{@{}r r r r r r@{}}
+\begin{tabular}{@{}l c c@{}}
 \toprule
-Chunk (B) & Delay (ms) & Req. & Failed & Per req. (ms) & Total (s) \\
+Application & XIP start address & Reserved maximum \\
 \midrule
-256 & 0 & 86 & 0 & 326 & 14.2 \\
-256 & 100 & 86 & 3 & 326 & 18.5 \\
-256 & 250 & 86 & 0 & 375 & 26.9 \\
-512 & 0 & 44 & 2 & 323 & 7.3 \\
-512 & 100 & 44 & 2 & 329 & 9.5 \\
-512 & 250 & 44 & 0 & 368 & 13.5 \\
-1,024 & 0 & 22 & 0 & 452 & 5.1 \\
-1,024 & 100 & 22 & 0 & 467 & 6.2 \\
-1,024 & 250 & 22 & 0 & 536 & 8.5 \\
-2,048 & 0 & 12 & 0 & 456 & 2.8 \\
-2,048 & 100 & 12 & 0 & 464 & 3.4 \\
-2,048 & 250 & 12 & 0 & 468 & 4.1 \\
+Digit authentication & \texttt{0x10000000} & 1,280 KiB \\
+Letter / OCR & \texttt{0x10140000} & 768 KiB \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Main findings:
-\begin{itemize}
-\item Bigger chunks need fewer requests, so the total time is much shorter
-(about 3~s with 2,048 bytes against 14--27~s with 256 bytes).
-\item Each request takes about 0.3--0.5~s, mostly network time.
-\item 7 of 492 requests failed (1.4\%), all with 256- or 512-byte chunks. When
-one chunk is lost the server receives an incomplete image, so the final
-request also fails.
-\item Delays only add waiting time and did not reduce the failures.
-\item With only two drawings per row and a shared server, these differences
-are not conclusive. We used 1,024 bytes and 100 ms by default.
-\end{itemize}
+The reserved regions total 2 MiB, matching the configured Pico W flash
+capacity \cite{pico}. These are upper bounds for each image, including its
+linked contents; the actual UF2/BIN must fit within its assigned region. The
+letter application's \textbf{MENU $\rightarrow$ LOGOUT} callback signals
+Core 0, which invokes the context-switch routine to return to the digit
+application. The address and offset must remain consistent across the linker
+script, context-switch constants, and flashing command.
 
-\section{Context Switching}
-\subsection{How it works}
-Both applications are stored in the Pico flash at the same time, one after the
-other. To switch, the running application calls a short function that
-(1) turns off interrupts and the system timer, (2) reads the first two values
-of the other application (its stack pointer and the address of its start
-function), (3) tells the processor where the other application's vector table
-is, and (4) jumps to its start function. The other application then runs as
-if it had just booted. No reset is needed, so the switch takes about 3~s,
-mostly a deliberate wait to show the success message.
+The deployment script loads \texttt{build/digit\_recognition.uf2} and then
+\texttt{build/letter\_recognition.bin} with
+\texttt{picotool load ... --offset 0x10140000}. The independent touchscreen
+test is built as \texttt{digit\_recognition\_test}; production images use the
+\texttt{digit\_recognition} and \texttt{letter\_recognition} targets.
 
-\subsection{Flash offset and limit}
-The flash of the Pico~W is 2~MiB \cite{pico} and starts at \texttt{0x10000000}.
-Application~1 is placed at the start and is allowed up to 1,280 KiB
-(\texttt{0x140000} bytes). Application~2 therefore starts right after, at
-\texttt{0x10140000}. We chose this offset so that application~1 fits with
-room to spare (it uses about 290~KB), and it is written in the linker scripts,
-in the jump function and in the flashing command, which must all agree. The
-limit for application~2 is the rest of the flash: $2\,\text{MiB} - 1{,}280
-\,\text{KiB} = 768$~KiB. Our application~2 uses about 556~KB, so it fits.
-\begin{center}
-\small
-\begin{tabular}{@{}l c c@{}}
-\toprule
-Application & Start address & Maximum size \\
-\midrule
-1: digit login & \texttt{0x10000000} & 1,280 KiB \\
-2: letter OCR & \texttt{0x10140000} & 768 KiB \\
-\bottomrule
-\end{tabular}
-\end{center}
-Both images are loaded with
-\texttt{picotool load -f build/digit\_recognition.uf2} and
-\texttt{picotool load -f build/letter\_recognition.bin --offset 0x10140000}.
-
-\subsection{Test on the board}
-The log of application~1 showed \texttt{Authentication succeeded} and
-\texttt{Jumping to image at address 0x10140000}, and application~2 appeared on
-the screen. In application~2, \textbf{MENU} shows \textbf{BACK} and
-\textbf{LOGOUT} (Figure~\ref{fig:menu}); \textbf{LOGOUT} shows ``Logged out!''
-and calls the switch back to application~1.
+Figure~\ref{fig:menu} shows the menu screen and the message displayed when \textbf{LOGOUT} is pressed.
 
 \begin{figure}[!t]
 \centering
 \begin{minipage}[t]{0.48\columnwidth}\centering
 \includegraphics[width=\linewidth]{figures/screen_3522.jpg}\\
-{\scriptsize (a) Menu}
+{\scriptsize (a) MENU screen}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.48\columnwidth}\centering
 \includegraphics[width=\linewidth]{figures/screen_3524.jpg}\\
 {\scriptsize (b) Logout message}
 \end{minipage}
-\caption{Menu and logout in application 2.}
+\caption{Menu and logout in the letter application.}
 \label{fig:menu}
 \end{figure}
 
-\section{Problems Found}
+\section{Hardware Validation and Troubleshooting}
+\subsection{Context switch on the board}
+Both images were flashed with \texttt{picotool load -f}, which reboots the
+Pico from software, so BOOTSEL was not needed after the first flash. The
+serial log of the digit application showed
+\texttt{Authentication succeeded}, followed by
+\texttt{Jumping to image at address 0x10140000}, and the letter application
+then appeared on the LCD and returned an OCR prediction for a drawn letter.
+In the
+authentication attempt the model predicted 2, 5, 8, 4 for the expected code
+2, 5, 1, 4, so one digit (the ``1'') was misread. In the letter application,
+the free-hand word ``hola'' produced the OCR text ``Tyla'', which confirms
+that the whole path works while showing the limited quality of the OCR on
+cursive input. Pressing \textbf{MENU} opens the \textbf{BACK}/\textbf{LOGOUT}
+screen, and \textbf{LOGOUT} shows the ``Logged out!'' message and signals
+Core~0, which calls the context-switch routine back to the digit application
+(serial log: \texttt{Logout button pressed}, \texttt{Logging out...}).
+During testing, a tap intended for \textbf{BACK} was once registered as
+\textbf{LOGOUT}; the two buttons are 20~px apart, so touch-calibration error
+near their edges is the likely cause and was not fully investigated.
+
+
+\subsection{Photograph descriptions}
 \begin{itemize}
-\item \textbf{Blank screen after the switch:} application~2 waited for Wi-Fi
-before starting the display. The display now starts first.
-\item \textbf{Out of memory:} a duplicate 53~KB copy of the drawing was
-removed.
-\item \textbf{Server chunk numbers:} the documentation says they start at 1,
-but the server works with numbers starting at 0.
-\item \textbf{Misread letters:} thin strokes were not recognized, so strokes
-are now filled in and drawn thicker.
-\item \textbf{Crashes in the network code:} a missing DNS timeout and a
-connection closed twice were fixed. A rare crash still appears after about
-500 requests.
-\item \textbf{Wi-Fi timeouts:} four retries were added; if Wi-Fi still fails
-the drawing is only saved on the SD card.
-\item \textbf{BACK pressed as LOGOUT:} once, a tap on BACK was taken as
-LOGOUT. The cause was not found; the buttons are only 20~px apart, so the
-touch calibration is a possible reason.
+\item Fig.~\ref{fig:digits}(a): digit application start screen with the four
+input boxes and the expected code 2, 5, 1, 4.
+\item Fig.~\ref{fig:digits}(b): four drawn digits; the model predicted 2, 5, 8, 4,
+so only 3/4 matched and the login was refused.
+\item Fig.~\ref{fig:ocr}: letter application after authentication, showing
+the drawn word ``hola'' and the OCR text ``Tyla''.
+\item Fig.~\ref{fig:menu}(a): menu opened with \textbf{MENU}, showing
+\textbf{BACK} and \textbf{LOGOUT}.
+\item Fig.~\ref{fig:menu}(b): ``Logged out! Goodbye!'' shown after
+\textbf{LOGOUT}, just before the switch back to the digit application.
 \end{itemize}
 
+\subsection{Problems found and fixes}
+\begin{itemize}
+\item \textbf{Blank screen after the switch.} The letter application waited
+for Wi-Fi (up to four 20~s attempts) before starting the LCD core, so the
+display stayed empty. The LCD core now starts first and Wi-Fi connects
+afterwards.
+\item \textbf{Out of memory at start-up.} The 53~KB drawing buffer plus a
+duplicate 53~KB copy exceeded the heap. The duplicate was replaced by a
+pointer, reducing static RAM from 193~KB to 140~KB.
+\item \textbf{Chunk index.} The course documentation describes 1-based
+\texttt{packet\_index}, but the server accepted 0-based indices (last =
+total$-1$) and exactly 10,800 values.
+\item \textbf{Faint OCR input.} Thin, broken strokes were misread. Touch
+samples are now interpolated and drawn with a 5$\times$5 stamp.
+\item \textbf{Hangs and crashes in the HTTP client.} DNS resolution had no
+timeout (5~s added), and a freed connection was closed again, causing an lwIP
+\texttt{tcp\_write} panic. Callbacks are now detached and the pointer cleared
+before closing. A rare panic remains after roughly 500 requests.
+\item \textbf{Wi-Fi timeouts (error $-2$).} Connection failed
+intermittently, so four retries were added. When it still fails, the drawing
+is saved to the SD card and the upload is skipped.
+\end{itemize}
+
+\section{Evaluation and Limitations}
+Table~\ref{tab:summary} separates the MNIST result from the reported Pico
+attempts. The 164 newly drawn samples exceed the required minimum of 50.
+OCR timing and failures depend on the network and server; Table~\ref{tab:ocr-results} reports a small sample.
+
+\begin{table}[!t]
+\centering
+\caption{Available results and remaining hardware evaluation.}
+\label{tab:summary}
+\small
+\begin{tabular}{@{}p{0.43\columnwidth}p{0.43\columnwidth}@{}}
+\toprule
+Measurement & Status \\
+\midrule
+MNIST test-set accuracy & 99.24\% (9,924/10,000) \\
+Embedded TFLite model size & 63,456 bytes \\
+Pico touch-screen accuracy & 67.7\% (111/164 attempts) \\
+Worst touch-screen digit & 5 (6/15, 40.0\%) \\
+Pico inference latency & 80,153 $\mu$s average \\
+Runtime tensor-arena usage & 15,892 bytes on Pico \\
+OCR failed requests & 7 of 492 (1.4\%), only 256/512 B chunks \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The reported worst digit applies to this test run; individual handwriting
+styles limit generalization. Both context-switch directions were exercised on hardware.
+
 \section{Conclusion}
-The int8 model (63,456 bytes) scored 99.24\% on MNIST and 67.7\% on 164 digits
-drawn on the board, with 5 as the worst digit. The OCR upload worked with 1.4\%
-failed requests, and larger chunks were faster. The Pico switched from the
-digit login to the letter application and the logout path was exercised.
-Better results would need a model trained on touch-screen drawings and more
-OCR tests with a local server.
+The 63,456-byte int8 model scored 99.24\% on MNIST and 67.7\% across the
+reported Pico attempts. OCR uploads completed with 1.4\% failed requests; both context-switch directions were exercised on hardware.
 
 \begin{thebibliography}{00}
 \bibitem{tflm}
