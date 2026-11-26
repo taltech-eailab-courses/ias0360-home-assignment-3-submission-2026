@@ -220,6 +220,22 @@ centering, stroke thickness, touch noise, and the binary downsampling may
 contribute, but their individual effects were not measured. The results are
 from this test run and may not generalize to other handwriting styles.
 
+\begin{figure}[!t]
+\centering
+\begin{minipage}[t]{0.48\columnwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3525.jpg}\\
+{\scriptsize (a) Login screen}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\columnwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3526.jpg}\\
+{\scriptsize (b) Predicted 2, 5, 8, 4}
+\end{minipage}
+\caption{Digit authentication application on the Pico W (expected code 2, 5, 1, 4).}
+\label{fig:digits}
+\end{figure}
+
+Figure~\ref{fig:digits} shows the login screen and one attempt in which the ``1'' was misread as 8, so the login was refused.
+
 \section{Handwriting OCR Application}
 \subsection{Capture, preprocessing, and SD storage}
 The letter application captures a $380\times140$ bitmap on Core 1. Pressing
@@ -300,6 +316,13 @@ statistically conclusive ranking. Larger chunks are preferable for speed;
 firmware occasionally stopped with an lwIP \texttt{tcp\_write} assertion, so
 only complete 12-combination runs are reported.
 
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.6\columnwidth]{figures/IMG_3509.jpg}
+\caption{Letter application: drawn word ``hola'' and OCR result ``Tyla''.}
+\label{fig:ocr}
+\end{figure}
+
 \section{Context Switching and Flash Layout}
 The digit image is linked at XIP address \texttt{0x10000000}. The vector table
 follows the 256-byte boot stage, so the context-switch routine returns to the
@@ -336,6 +359,22 @@ The deployment script loads \texttt{build/digit\_recognition.uf2} and then
 test is built as \texttt{digit\_recognition\_test}; production images use the
 \texttt{digit\_recognition} and \texttt{letter\_recognition} targets.
 
+Figure~\ref{fig:menu} shows the menu screen and the message displayed when \textbf{LOGOUT} is pressed.
+
+\begin{figure}[!t]
+\centering
+\begin{minipage}[t]{0.48\columnwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3522.jpg}\\
+{\scriptsize (a) MENU screen}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\columnwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3524.jpg}\\
+{\scriptsize (b) Logout message}
+\end{minipage}
+\caption{Menu and logout in the letter application.}
+\label{fig:menu}
+\end{figure}
+
 \section{Hardware Validation and Troubleshooting}
 \subsection{Context switch on the board}
 Both images were flashed with \texttt{picotool load -f}, which reboots the
@@ -344,7 +383,7 @@ serial log of the digit application showed
 \texttt{Authentication succeeded}, followed by
 \texttt{Jumping to image at address 0x10140000}, and the letter application
 then appeared on the LCD and returned an OCR prediction for a drawn letter.
-Figure~\ref{fig:photos} shows the screens captured on the board. In the
+In the
 authentication attempt the model predicted 2, 5, 8, 4 for the expected code
 2, 5, 1, 4, so one digit (the ``1'') was misread. In the letter application,
 the free-hand word ``hola'' produced the OCR text ``Tyla'', which confirms
@@ -357,31 +396,20 @@ During testing, a tap intended for \textbf{BACK} was once registered as
 \textbf{LOGOUT}; the two buttons are 20~px apart, so touch-calibration error
 near their edges is the likely cause and was not fully investigated.
 
-\begin{figure*}[!t]
-\centering
-\begin{minipage}[t]{0.19\textwidth}\centering
-\includegraphics[width=\linewidth]{figures/IMG_3525.jpg}\\
-{\scriptsize (a) Digit login screen}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.19\textwidth}\centering
-\includegraphics[width=\linewidth]{figures/IMG_3526.jpg}\\
-{\scriptsize (b) Digits predicted 2, 5, 8, 4}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.19\textwidth}\centering
-\includegraphics[width=\linewidth]{figures/IMG_3509.jpg}\\
-{\scriptsize (c) Letter app, OCR result}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.19\textwidth}\centering
-\includegraphics[width=\linewidth]{figures/IMG_3522.jpg}\\
-{\scriptsize (d) MENU: BACK/LOGOUT}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.19\textwidth}\centering
-\includegraphics[width=\linewidth]{figures/IMG_3524.jpg}\\
-{\scriptsize (e) Logout message}
-\end{minipage}
-\caption{Photographs of both applications running on the Pico W.}
-\label{fig:photos}
-\end{figure*}
+
+\subsection{Photograph descriptions}
+\begin{itemize}
+\item Fig.~\ref{fig:digits}(a): digit application start screen with the four
+input boxes and the expected code 2, 5, 1, 4.
+\item Fig.~\ref{fig:digits}(b): four drawn digits; the model predicted 2, 5, 8, 4,
+so only 3/4 matched and the login was refused.
+\item Fig.~\ref{fig:ocr}: letter application after authentication, showing
+the drawn word ``hola'' and the OCR text ``Tyla''.
+\item Fig.~\ref{fig:menu}(a): menu opened with \textbf{MENU}, showing
+\textbf{BACK} and \textbf{LOGOUT}.
+\item Fig.~\ref{fig:menu}(b): ``Logged out! Goodbye!'' shown after
+\textbf{LOGOUT}, just before the switch back to the digit application.
+\end{itemize}
 
 \subsection{Problems found and fixes}
 \begin{itemize}
