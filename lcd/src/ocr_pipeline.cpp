@@ -98,8 +98,8 @@ bool upload_letter_from_sd(SD_CardWrapper& sd_card, HttpRequest& request,
         summary->request_time_us += time_us_64() - request_start;
         ++summary->request_count;
 
-        const bool succeeded =
-            response.status_ok && response.y != nullptr && response.y[0] != '\0';
+        // An empty OCR text is still a valid HTTP answer, not a failed request.
+        const bool succeeded = response.status_ok && response.y != nullptr;
         if (!succeeded) {
             ++summary->failed_requests;
         } else if (packet_index + 1 == total_chunks &&

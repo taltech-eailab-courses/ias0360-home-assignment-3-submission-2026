@@ -18,7 +18,8 @@
 
 static void post_err(void *arg, err_t err) {
     PostState *st = (PostState*)arg;
-    if (st) { st->result = err ? err : -1; st->complete = true; }
+    // lwIP has already freed the pcb when the error callback runs.
+    if (st) { st->result = err ? err : -1; st->complete = true; st->pcb = nullptr; }
 }
 
 static err_t post_recv(void *arg, struct altcp_pcb *pcb, struct pbuf *p, err_t err) {
@@ -464,7 +465,12 @@ ResponseDataStr HttpRequest::post() {
         st_.resolved = true;
     }
 
+    const uint64_t dns_deadline = time_us_64() + 5000000ULL;
     while (!st_.resolved) {
+        if (time_us_64() >= dns_deadline) {
+            printf("DNS resolution timed out (POST)\n");
+            return data;
+        }
         async_context_poll(this->ctx);
         async_context_wait_for_work_ms(this->ctx, 50);
     }
@@ -524,7 +530,13 @@ ResponseDataStr HttpRequest::post() {
         }
     }
     if (st_.pcb) {
-        altcp_close(st_.pcb);
+        // Callbacks must not touch st_ once the next request reuses it.
+        altcp_arg(st_.pcb, nullptr);
+        altcp_sent(st_.pcb, nullptr);
+        altcp_poll(st_.pcb, nullptr, 0);
+        altcp_recv(st_.pcb, nullptr);
+        altcp_err(st_.pcb, nullptr);
+        if (altcp_close(st_.pcb) != ERR_OK) altcp_abort(st_.pcb);
         st_.pcb = nullptr;
     }
 

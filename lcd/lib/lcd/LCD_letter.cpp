@@ -49,7 +49,8 @@ void draw_ocr_prediction(void)
 void on_send_button_pressed(void)
 {
     if (prevent_interaction()) return;
-    memcpy(inference->raw_data, text_field->data(), sizeof(inference->raw_data));
+    // The text field is not modified while the state is PROCESSING.
+    inference->raw_data = text_field->data();
     inference->state = PROCESSING;
     printf("Letter captured. Saving and sending for OCR.\n");
 
@@ -59,7 +60,7 @@ void on_send_button_pressed(void)
 void reset_user_input(void) 
 {
     if (inference != NULL) {
-        memset(inference->raw_data, 0, sizeof(inference->raw_data));
+        inference->raw_data = nullptr;
         memset(inference->data, 0, sizeof(inference->data));
         free(inference->response);
         inference->response = NULL;

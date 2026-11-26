@@ -29,8 +29,11 @@ static bool connect_to_wifi()
     }
 
     cyw43_arch_enable_sta_mode();
-    const int result = cyw43_arch_wifi_connect_timeout_ms(
-        WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 20000);
+    int result = -1;
+    for (int attempt = 1; attempt <= 4 && result != 0; ++attempt) {
+        result = cyw43_arch_wifi_connect_timeout_ms(
+            WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 20000);
+    }
     if (result != 0) {
         printf("Could not connect to the configured Wi-Fi network (%d).\n", result);
         return false;

@@ -79,6 +79,9 @@ class TextField {
         uint16_t box_w_;
         uint16_t box_h_;
         std::vector<uint8_t> binary_data_;
+        int prev_x_ = -1;
+        int prev_y_ = -1;
+        void stamp(int x, int y);
 };
 
 #endif // HTTP_CLIENT_REQUEST_HPP_

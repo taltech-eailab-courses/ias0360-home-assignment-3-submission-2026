@@ -37,7 +37,7 @@ it to an SD card, and uploads numbered chunks to an OCR service. The embedded
 model achieves 99.24\% accuracy on the 10,000-image MNIST test set. This
 dataset result is not a measurement of new touch-screen drawings. The Pico
 test recorded 111 correct predictions in 164 newly drawn attempts (67.7\%).
-OCR request statistics remain to be collected.
+OCR upload to the course server was measured for 12 chunk-size/delay combinations: 7 of 492 requests failed, only with 256- and 512-byte chunks.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -245,50 +245,60 @@ connection/response timeout.
 
 The firmware records request count, failed responses, average request
 latency, and total transfer time. Average request latency is computed from
-the durations of the POST calls; total transfer time also includes configured
-delays. The recommended experiment varies chunk sizes 256, 512, 1,024, and
-2,048 bytes and delays 0, 100, and 250 ms. These measurements require a Pico,
-SD card, Wi-Fi, and a running OCR server. They are not available in the
-current project data, so Table~\ref{tab:ocr-results} contains no fabricated
-values.
+the durations of the POST calls; total transfer time also includes the
+configured delays. The test application sends each drawing once for every
+combination of chunk size 256, 512, 1,024, and 2,048 bytes and delay 0, 100,
+and 250 ms, so all rows compare the same image. The experiment ran on a
+Pico~W against the course server \texttt{taltech-mles-app.ngrok.io} over HTTP.
+Two drawings were sent (2 runs per row). The server returned ``a'' and ``7)'',
+so the free-hand letters were recognized poorly; this does not affect the
+request statistics. A failed request is an HTTP error, a timeout, or a
+DNS failure.
 
 \begin{table*}[!t]
 \centering
-\caption{OCR upload measurements by chunk size and inter-request delay.}
+\caption{OCR upload measurements by chunk size and inter-request delay (2 runs per row).}
 \label{tab:ocr-results}
 \small
-\begin{tabular}{@{}r r c c@{}}
+\begin{tabular}{@{}r r r r r r r@{}}
 \toprule
-Chunk size (bytes) & Delay (ms) & Average request time (us) & Failed requests \\
+Chunk (B) & Delay (ms) & Requests & Failed & Avg request (ms) & Avg transfer (s) & Valid runs \\
 \midrule
-256  & 0   & -- & -- \\
-256  & 100 & -- & -- \\
-256  & 250 & -- & -- \\
-512  & 0   & -- & -- \\
-512  & 100 & -- & -- \\
-512  & 250 & -- & -- \\
-1,024 & 0   & -- & -- \\
-1,024 & 100 & -- & -- \\
-1,024 & 250 & -- & -- \\
-2,048 & 0   & -- & -- \\
-2,048 & 100 & -- & -- \\
-2,048 & 250 & -- & -- \\
+256 & 0 & 86 & 0 & 326 & 14.2 & 2/2 \\
+256 & 100 & 86 & 3 & 326 & 18.5 & 1/2 \\
+256 & 250 & 86 & 0 & 375 & 26.9 & 2/2 \\
+512 & 0 & 44 & 2 & 323 & 7.3 & 1/2 \\
+512 & 100 & 44 & 2 & 329 & 9.5 & 1/2 \\
+512 & 250 & 44 & 0 & 368 & 13.5 & 2/2 \\
+1,024 & 0 & 22 & 0 & 452 & 5.1 & 2/2 \\
+1,024 & 100 & 22 & 0 & 467 & 6.2 & 2/2 \\
+1,024 & 250 & 22 & 0 & 536 & 8.5 & 2/2 \\
+2,048 & 0 & 12 & 0 & 456 & 2.8 & 2/2 \\
+2,048 & 100 & 12 & 0 & 464 & 3.4 & 2/2 \\
+2,048 & 250 & 12 & 0 & 468 & 4.1 & 2/2 \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 The server-side process that combines packets and performs OCR is provided by
-the course service and is not included in this repository. Therefore, the
-table measures the complete client-server request only when the service is
-available; it must not be interpreted as a standalone Pico inference
-measurement.
+the course service and is not included in this repository, so the table
+measures the complete client--server request, not a standalone Pico inference.
 
-Before measuring, the expected trade-off is that smaller chunks increase the
-number of HTTP requests and their fixed overhead, while larger chunks reduce
-the number of requests but increase the payload size per request. A nonzero
-delay increases total transfer time directly and may reduce back-to-back
-request pressure on the server. These are hypotheses to compare with the
-measured latency and failure counts, not conclusions from uncollected data.
+The average time per request is about 0.32--0.37~s for 256- and 512-byte
+chunks and 0.45--0.54~s for 1,024- and 2,048-byte chunks, so it is dominated
+by the network round trip rather than by payload size. Total transfer time
+therefore scales with the number of requests: 2,048-byte chunks need about
+3~s, while 256-byte chunks need 14--27~s. A delay adds
+$(\text{requests}-1)\times\text{delay}$ to the total and did not reduce the
+failure rate. Seven of 492 requests (1.4\%) failed, all with 256- or 512-byte
+chunks. A lost chunk also makes the final request fail, because the server
+then rebuilds an incomplete image (``Invalid image size''), so a failed run
+usually shows two failures. No failures occurred with 1,024- or 2,048-byte
+chunks, but with two runs per row and a shared server this is not a
+statistically conclusive ranking. Larger chunks are preferable for speed;
+1,024 bytes was the default. After roughly 500 consecutive requests the
+firmware occasionally stopped with an lwIP \texttt{tcp\_write} assertion, so
+only complete 12-combination runs are reported.
 
 \section{Context Switching and Flash Layout}
 The digit image is linked at XIP address \texttt{0x10000000}. The vector table
@@ -329,8 +339,7 @@ test is built as \texttt{digit\_recognition\_test}; production images use the
 \section{Evaluation and Limitations}
 Table~\ref{tab:summary} separates the MNIST result from the reported Pico
 attempts. The 164 newly drawn samples exceed the required minimum of 50.
-OCR timing and failures depend on the network and server and have not yet
-been measured.
+OCR timing and failures depend on the network and server; Table~\ref{tab:ocr-results} reports a small sample.
 
 \begin{table}[!t]
 \centering
@@ -347,19 +356,17 @@ Pico touch-screen accuracy & 67.7\% (111/164 attempts) \\
 Worst touch-screen digit & 5 (6/15, 40.0\%) \\
 Pico inference latency & 80,153 $\mu$s average \\
 Runtime tensor-arena usage & 15,892 bytes on Pico \\
-OCR request-time matrix & Pending Pico/server experiment \\
+OCR failed requests & 7 of 492 (1.4\%), only 256/512 B chunks \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 The reported worst digit applies to this test run; individual handwriting
-styles limit generalization. Context switching and OCR request latency and
-failure rates still require hardware testing.
+styles limit generalization. Context switching still requires hardware testing.
 
 \section{Conclusion}
 The 63,456-byte int8 model scored 99.24\% on MNIST and 67.7\% across the
-reported Pico attempts. Context switching and OCR measurements remain to be
-verified.
+reported Pico attempts. OCR uploads completed with 1.4\% failed requests; context switching remains to be verified on hardware.
 
 \begin{thebibliography}{00}
 \bibitem{tflm}

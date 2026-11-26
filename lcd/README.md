@@ -85,12 +85,12 @@ cmake -S . -B build \
 
 The host is a hostname or IP address, not a URL; the endpoint defaults to
 `/api/v1/ocr_chunked`. To measure chunk-size and inter-request-delay effects,
-build `letter_recognition_test` and reconfigure for each pair. For example,
-use `-DOCR_CHUNK_SIZE=256 -DOCR_CHUNK_DELAY_MS=0`, then repeat with chunk sizes
-256, 512, 1024, and 2048 bytes and delays 0, 100, and 250 ms. Serial output
-reports each request latency, average latency, total transfer time, and failed
-requests. Record real Pico/server measurements in the report; no hardware
-measurements are claimed here.
+build and flash `letter_recognition_test`, draw a letter and press SEND. The
+test sends that drawing with chunk sizes 256, 512, 1024, and 2048 bytes and
+delays 0, 100, and 250 ms, and prints one `RESULT ...` line per combination
+(requests, failures, average request time, total transfer time).
+`python3 tools/serial_monitor.py <port>` shows the output. The remote course
+server is `-DOCR_SERVER_HOST=taltech-mles-app.ngrok.io -DOCR_SERVER_PORT=80`.
 
 ### Pico W and a server running on the Mac
 
@@ -142,17 +142,41 @@ failed OCR requests usually means the host IP, port, firewall, or server route
 is incorrect. After changing CMake settings, rebuild and flash again; the
 application attempts Wi-Fi connection when it starts.
 
-| Chunk size (bytes) | Delay (ms) | Average request time (us) | Failed requests |
-|---:|---:|---:|---:|
-| 256 | 0 | To measure | To measure |
-| 256 | 100 | To measure | To measure |
-| 256 | 250 | To measure | To measure |
-| 512 | 0 | To measure | To measure |
-| 512 | 100 | To measure | To measure |
-| 512 | 250 | To measure | To measure |
-| 1024 | 0 | To measure | To measure |
-| 1024 | 100 | To measure | To measure |
-| 1024 | 250 | To measure | To measure |
-| 2048 | 0 | To measure | To measure |
-| 2048 | 100 | To measure | To measure |
-| 2048 | 250 | To measure | To measure |
+Measured on a Pico W against the course server
+`taltech-mles-app.ngrok.io:80` (HTTP). `letter_recognition_test` sends every
+drawing once with each of the 12 combinations, so the rows compare the same
+image. Two drawings (a handwritten "A" and a second letter) give 2 runs per
+row. The OCR text returned was `a` for the first drawing and `7)` for the
+second, so recognition quality of the free-hand letters was poor, but this does
+not affect the request statistics.
+
+| Chunk (B) | Delay (ms) | Requests (2 runs) | Failed requests | Avg request (ms) | Avg total transfer (s) | Runs with valid OCR |
+|---:|---:|---:|---:|---:|---:|---:|
+| 256 | 0 | 86 | 0 | 326 | 14.2 | 2/2 |
+| 256 | 100 | 86 | 3 | 326 | 18.5 | 1/2 |
+| 256 | 250 | 86 | 0 | 375 | 26.9 | 2/2 |
+| 512 | 0 | 44 | 2 | 323 | 7.3 | 1/2 |
+| 512 | 100 | 44 | 2 | 329 | 9.5 | 1/2 |
+| 512 | 250 | 44 | 0 | 368 | 13.5 | 2/2 |
+| 1024 | 0 | 22 | 0 | 452 | 5.1 | 2/2 |
+| 1024 | 100 | 22 | 0 | 467 | 6.2 | 2/2 |
+| 1024 | 250 | 22 | 0 | 536 | 8.5 | 2/2 |
+| 2048 | 0 | 12 | 0 | 456 | 2.8 | 2/2 |
+| 2048 | 100 | 12 | 0 | 464 | 3.4 | 2/2 |
+| 2048 | 250 | 12 | 0 | 468 | 4.1 | 2/2 |
+
+Analysis: the average time per request is about 0.32-0.37 s for 256/512-byte
+chunks and 0.45-0.54 s for 1024/2048-byte chunks, so it is dominated by the
+network round trip rather than by payload size. Total transfer time therefore
+scales with the number of requests: 2048-byte chunks need about 3 s and
+256-byte chunks 14-27 s. A delay adds `(requests - 1) x delay` to the total.
+Failures (7 of 492 requests, 1.4 %) occurred only with 256/512-byte chunks.
+A lost chunk makes the final request fail because the server receives an
+incomplete image (`Invalid image size`), so a failed run usually shows 2 failures. No
+failures were observed with 1024/2048-byte chunks in this sample, but the
+sample is small (2 runs per row) and the server is shared, so this is not a
+statistically conclusive ranking.
+
+Known limitation: after roughly 500 consecutive requests the firmware
+occasionally stopped with an lwIP `tcp_write` assertion. The experiment was
+restarted in that case, and only complete 12-combination runs are reported.

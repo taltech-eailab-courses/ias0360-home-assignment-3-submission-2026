@@ -53,6 +53,8 @@ void Button::call_cb() {
 
 void TextField::clear_data(void) {
     std::fill(binary_data_.begin(), binary_data_.end(), 0);
+    prev_x_ = -1;
+    prev_y_ = -1;
 }
 
 void TextField::draw_box(void) {
@@ -61,14 +63,43 @@ void TextField::draw_box(void) {
                         BLACK, DRAW_EMPTY, DOT_PIXEL_2X2);
 }
 
+// Marks a 5x5 square so that strokes survive the downscaling to 180x60.
+void TextField::stamp(int x, int y) {
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            const int px = x + dx;
+            const int py = y + dy;
+            if (px >= 0 && px < box_w_ && py >= 0 && py < box_h_) {
+                binary_data_[py * box_w_ + px] = 1;
+            }
+        }
+    }
+}
+
 void TextField::set_pixel(POINT tx, POINT ty) {
     if (binary_data_.empty()) return;
 
-    int x = tx - x0_;
-    int y = ty - y0_;
-    if (x >= 0 && x < box_w_ && y >= 0 && y < box_h_) {
-        binary_data_[y * box_w_ + x] = 1;
+    const int x = tx - x0_;
+    const int y = ty - y0_;
+    if (x < 0 || x >= box_w_ || y < 0 || y >= box_h_) return;
+
+    // Join consecutive touch samples; far samples are treated as a new stroke.
+    int steps = 1;
+    if (prev_x_ >= 0) {
+        const int dx = x - prev_x_;
+        const int dy = y - prev_y_;
+        const int dist = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy)
+                             ? (dx < 0 ? -dx : dx)
+                             : (dy < 0 ? -dy : dy);
+        if (dist <= 30) steps = dist > 0 ? dist : 1;
     }
+    for (int i = 1; i <= steps; ++i) {
+        const int sx = prev_x_ >= 0 && steps > 1 ? prev_x_ + (x - prev_x_) * i / steps : x;
+        const int sy = prev_x_ >= 0 && steps > 1 ? prev_y_ + (y - prev_y_) * i / steps : y;
+        stamp(sx, sy);
+    }
+    prev_x_ = x;
+    prev_y_ = y;
 }
 
 bool TextField::is_box_touched(int tx, int ty) {

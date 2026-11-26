@@ -33,8 +33,12 @@ static bool connect_to_wifi()
     }
 
     cyw43_arch_enable_sta_mode();
-    const int result = cyw43_arch_wifi_connect_timeout_ms(
-        WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 20000);
+    int result = -1;
+    for (int attempt = 1; attempt <= 4 && result != 0; ++attempt) {
+        result = cyw43_arch_wifi_connect_timeout_ms(
+            WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 20000);
+        if (result != 0) printf("Wi-Fi attempt %d failed (%d).\n", attempt, result);
+    }
     if (result != 0) {
         printf("Could not connect to the configured Wi-Fi network (%d).\n", result);
         return false;
@@ -55,12 +59,15 @@ int main()
 {
     System_Init();
     debug_unpause_timer();
+    for (int i = 0; i < 300 && !stdio_usb_connected(); ++i) sleep_ms(100);
+    sleep_ms(500);
     const bool wifi_ready = connect_to_wifi();
     SD_CardWrapper sd_card;
+    printf("SD card: %s\n", sd_card.isMounted() ? "mounted OK" : "NOT mounted");
     HttpRequest request(URL_REQUEST);
 
-    printf("OCR test configuration: chunk size %d bytes, delay %d ms.\n",
-           OCR_CHUNK_SIZE, OCR_CHUNK_DELAY_MS);
+    printf("OCR test: each drawing is sent with chunk sizes 256/512/1024/2048 "
+           "and delays 0/100/250 ms.\n");
     Letter_Init(SCAN_DIR_DFT, &inference);
     multicore_launch_core1(lcd_core);
 
@@ -84,32 +91,53 @@ int main()
             inference.state = DEFAULT;
             continue;
         }
+        for (int y = 0; y < RESULT_H; y += 2) {
+            for (int x = 0; x < RESULT_W; x += 2) {
+                putchar(inference.data[y * RESULT_W + x] ? '#' : '.');
+            }
+            putchar('\n');
+        }
         if (!wifi_ready) {
             printf("Drawing saved to SD; OCR upload skipped because Wi-Fi is unavailable.\n");
             inference.state = DEFAULT;
             continue;
         }
 
-        OcrUploadSummary summary{};
-        const bool uploaded = upload_letter_from_sd(
-            sd_card, request, OCR_DATA_FILENAME, sizeof(inference.data),
-            OCR_CHUNK_SIZE, OCR_CHUNK_DELAY_MS, OCR_STUDENT_ID, &summary);
-        const uint64_t average_us = summary.request_count == 0
-            ? 0
-            : summary.request_time_us / summary.request_count;
-        printf("OCR requests: %u, failures: %u, average request: %llu us, "
-               "transfer: %llu us\n",
-               static_cast<unsigned>(summary.request_count),
-               static_cast<unsigned>(summary.failed_requests),
-               static_cast<unsigned long long>(average_us),
-               static_cast<unsigned long long>(summary.transfer_time_us));
-        if (uploaded) {
-            inference.response = summary.response;
-            summary.response = nullptr;
+        // The same drawing is sent with every chunk size / delay combination.
+        static const size_t chunk_sizes[] = {256, 512, 1024, 2048};
+        static const uint32_t delays_ms[] = {0, 100, 250};
+        char *last_response = nullptr;
+        for (const size_t chunk_size : chunk_sizes) {
+            for (const uint32_t delay_ms : delays_ms) {
+                OcrUploadSummary summary{};
+                const bool uploaded = upload_letter_from_sd(
+                    sd_card, request, OCR_DATA_FILENAME, sizeof(inference.data),
+                    chunk_size, delay_ms, OCR_STUDENT_ID, &summary);
+                const uint64_t average_us = summary.request_count == 0
+                    ? 0
+                    : summary.request_time_us / summary.request_count;
+                printf("RESULT chunk=%u delay=%u requests=%u failures=%u "
+                       "avg_request_us=%llu transfer_us=%llu ok=%d\n",
+                       static_cast<unsigned>(chunk_size),
+                       static_cast<unsigned>(delay_ms),
+                       static_cast<unsigned>(summary.request_count),
+                       static_cast<unsigned>(summary.failed_requests),
+                       static_cast<unsigned long long>(average_us),
+                       static_cast<unsigned long long>(summary.transfer_time_us),
+                       uploaded ? 1 : 0);
+                if (uploaded) {
+                    free(last_response);
+                    last_response = summary.response;
+                    summary.response = nullptr;
+                }
+                free(summary.response);
+            }
+        }
+        if (last_response != nullptr) {
+            inference.response = last_response;
             inference.state = SUCCESS;
         } else {
             printf("OCR upload failed. The drawing remains saved on the SD card.\n");
-            free(summary.response);
             inference.state = DEFAULT;
         }
     }
