@@ -336,6 +336,40 @@ The deployment script loads \texttt{build/digit\_recognition.uf2} and then
 test is built as \texttt{digit\_recognition\_test}; production images use the
 \texttt{digit\_recognition} and \texttt{letter\_recognition} targets.
 
+\section{Hardware Validation and Troubleshooting}
+\subsection{Context switch on the board}
+Both images were flashed with \texttt{picotool load -f}, which reboots the
+Pico from software, so BOOTSEL was not needed after the first flash. The
+serial log of the digit application showed
+\texttt{Authentication succeeded}, followed by
+\texttt{Jumping to image at address 0x10140000}, and the letter application
+then appeared on the LCD and returned an OCR prediction for a drawn letter.
+The return path (\textbf{MENU $\rightarrow$ LOGOUT}) is implemented, but its
+result was not recorded in the serial log and is therefore not claimed here.
+
+\subsection{Problems found and fixes}
+\begin{itemize}
+\item \textbf{Blank screen after the switch.} The letter application waited
+for Wi-Fi (up to four 20~s attempts) before starting the LCD core, so the
+display stayed empty. The LCD core now starts first and Wi-Fi connects
+afterwards.
+\item \textbf{Out of memory at start-up.} The 53~KB drawing buffer plus a
+duplicate 53~KB copy exceeded the heap. The duplicate was replaced by a
+pointer, reducing static RAM from 193~KB to 140~KB.
+\item \textbf{Chunk index.} The course documentation describes 1-based
+\texttt{packet\_index}, but the server accepted 0-based indices (last =
+total$-1$) and exactly 10,800 values.
+\item \textbf{Faint OCR input.} Thin, broken strokes were misread. Touch
+samples are now interpolated and drawn with a 5$\times$5 stamp.
+\item \textbf{Hangs and crashes in the HTTP client.} DNS resolution had no
+timeout (5~s added), and a freed connection was closed again, causing an lwIP
+\texttt{tcp\_write} panic. Callbacks are now detached and the pointer cleared
+before closing. A rare panic remains after roughly 500 requests.
+\item \textbf{Wi-Fi timeouts (error $-2$).} Connection failed
+intermittently, so four retries were added. When it still fails, the drawing
+is saved to the SD card and the upload is skipped.
+\end{itemize}
+
 \section{Evaluation and Limitations}
 Table~\ref{tab:summary} separates the MNIST result from the reported Pico
 attempts. The 164 newly drawn samples exceed the required minimum of 50.
@@ -362,11 +396,11 @@ OCR failed requests & 7 of 492 (1.4\%), only 256/512 B chunks \\
 \end{table}
 
 The reported worst digit applies to this test run; individual handwriting
-styles limit generalization. Context switching still requires hardware testing.
+styles limit generalization. The digit-to-letter context switch was confirmed on hardware; the logout return path was not recorded.
 
 \section{Conclusion}
 The 63,456-byte int8 model scored 99.24\% on MNIST and 67.7\% across the
-reported Pico attempts. OCR uploads completed with 1.4\% failed requests; context switching remains to be verified on hardware.
+reported Pico attempts. OCR uploads completed with 1.4\% failed requests; the digit-to-letter context switch worked on hardware, while the logout return was not recorded.
 
 \begin{thebibliography}{00}
 \bibitem{tflm}

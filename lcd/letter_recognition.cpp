@@ -67,14 +67,14 @@ int main()
 {
     System_Init();
     timer_hw->dbgpause = 0;
+    Letter_Init(SCAN_DIR_DFT, &inference);
+    multicore_launch_core1(lcd_core);
     const bool wifi_ready = connect_to_wifi();
     SD_CardWrapper sd_card;
     HttpRequest request(URL_REQUEST);
 
     printf("OCR chunk size: %d bytes; delay: %d ms.\n",
            OCR_CHUNK_SIZE, OCR_CHUNK_DELAY_MS);
-    Letter_Init(SCAN_DIR_DFT, &inference);
-    multicore_launch_core1(lcd_core);
 
     while (true) {
         const uint32_t message = multicore_fifo_pop_blocking();
