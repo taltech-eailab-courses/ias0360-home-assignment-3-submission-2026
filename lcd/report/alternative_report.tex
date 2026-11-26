@@ -93,6 +93,11 @@ course server, not by the Pico.}
 \end{figure*}
 
 \section{Application 1: Digit Login}
+Application~1 is the entry point of the Pico. When the board starts, it loads
+the model, shows four empty boxes on the LCD and waits for the user to draw.
+One processor core handles the screen and the touch input, while the other
+core runs the model, so drawing stays smooth while predictions are made.
+
 \subsection{The model}
 The model is the Homework~2 CNN, retrained (the old weights were not saved)
 and converted to a fully int8 TFLite model of 63,456 bytes
@@ -124,7 +129,10 @@ The screen collects an $84\times84$ black-and-white drawing. Every
 $3\times3$ block becomes one pixel, which gives the $28\times28$ input of the
 model. The values are then converted to int8 (quantization) using the scale
 and zero point stored in the model, so the Pico only works with small
-integers. The predicted digit is the output with the highest value.
+integers. The predicted digit is the output with the highest value. A prediction takes
+about 80~ms and uses 15,892 bytes of memory for the model's working data,
+which is far below the 64~KiB reserved for it, so the model fits easily on the
+Pico without any further compression.
 
 \subsection{Results on the board}
 We drew 164 new digits on the board, which is more than the 50 required.
@@ -132,7 +140,13 @@ Table~\ref{tab:digit-board} shows that 111 were correct (67.7\%). This is much
 lower than the 99.24\% on MNIST. Possible reasons are different handwriting,
 thick or off-center strokes, touch noise and the black-and-white reduction;
 we did not measure each one. The worst digit was 5 (6 of 15, 40\%), followed
-by 6 (7 of 15).
+by 6 (7 of 15). The best digits were 0 (88.2\%) and 3 (85.0\%). In practice,
+a digit that is drawn small, tilted or with a very short stroke, like the
+``1'' in Figure~\ref{fig:digits}, is the one most often confused. The
+training images of MNIST were written on paper and then scanned, while ours
+are drawn with a finger or stylus on a small screen, so the model sees a
+slightly different kind of image. Training again with drawings made on the
+board would probably improve the result.
 
 \begin{table}[!t]
 \centering
@@ -178,6 +192,10 @@ Total & 164 & 111 & 67.7\% \\
 The login works only if all four digits are predicted correctly. The first
 three digits of the code (2, 5, 1) must also be recognized one after another
 in order; this is the ``three gestures in series'' that starts application 2.
+If the digits are wrong, the screen shows what was predicted next to what was
+expected, and the user can press \textbf{CLEAR} and try again. When the login
+is correct, a success message is shown for a few seconds and the Pico jumps to
+application~2 (Section~\ref{sec:ctx}).
 
 \section{Application 2: Letter OCR}
 The user draws a letter in a $380\times140$ box and presses \textbf{SEND}.
@@ -185,7 +203,8 @@ The Pico reduces the drawing to $180\times60$ (10,800 bytes), saves it on the
 SD card and sends it to the course server in small chunks, one HTTP request
 each. The last response contains the recognized text, which is shown on the
 screen (Figure~\ref{fig:ocr}). If Wi-Fi is not available, the drawing is only
-saved on the SD card.
+saved on the SD card. The SD card is useful because the drawing is kept even if
+the network fails, so it can be sent again later without drawing it twice.
 
 \begin{figure}[!t]
 \centering
@@ -193,6 +212,15 @@ saved on the SD card.
 \caption{Letter application: the word ``hola'' was read as ``Tyla''.}
 \label{fig:ocr}
 \end{figure}
+
+Reducing the picture is needed because the Pico has little memory and the
+server only accepts one fixed size. A pixel of the small picture is set if any
+pixel of the corresponding block of the drawing is set, so thin lines are not
+lost. The server does not need the whole picture in one request: it collects
+the numbered chunks and builds the image when the last one arrives. Sending
+small chunks keeps the Pico's memory use low, but it needs more requests.
+The OCR itself is done by the server and not by the Pico, so its quality
+depends on the server and on how clearly the letter is drawn.
 
 \subsection{Chunk size and delay test}
 We sent the same drawing with chunk sizes of 256, 512, 1,024 and 2,048 bytes
@@ -233,11 +261,14 @@ Main findings:
 one chunk is lost the server receives an incomplete image, so the final
 request also fails.
 \item Delays only add waiting time and did not reduce the failures.
+\item The OCR recognized a clear capital ``A'' as ``a'', but cursive words
+such as ``hola'' were read wrongly, so block letters work best.
 \item With only two drawings per row and a shared server, these differences
 are not conclusive. We used 1,024 bytes and 100 ms by default.
 \end{itemize}
 
 \section{Context Switching}
+\label{sec:ctx}
 \subsection{How it works}
 Both applications are stored in the Pico flash at the same time, one after the
 other. To switch, the running application calls a short function that
