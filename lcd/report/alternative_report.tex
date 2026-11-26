@@ -6,6 +6,7 @@
 \usepackage{array}
 \usepackage{amsmath}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{hyperref}
 \usepackage{tikz}
 \usepackage{cite}
@@ -98,7 +99,7 @@ and converted to a fully int8 TFLite model of 63,456 bytes
 (Table~\ref{tab:model}). It was trained with Adam (learning rate 0.001, batch
 size 128, 100 epochs), following the course labs \cite{tflm,course}.
 
-\begin{table}[!t]
+\begin{table}[H]
 \centering
 \caption{Model summary.}
 \label{tab:model}
