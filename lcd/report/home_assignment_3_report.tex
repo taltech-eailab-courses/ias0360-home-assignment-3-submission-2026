@@ -319,8 +319,15 @@ only complete 12-combination runs are reported.
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{figures/screen_3509.jpg}
-\caption{Letter application: drawn word ``hola'' and OCR result ``Tyla''.}
+\begin{minipage}[t]{0.48\columnwidth}\centering
+\includegraphics[width=\linewidth,height=0.667\linewidth]{figures/screen_3532.jpg}\\
+{\scriptsize (a) Empty screen}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\columnwidth}\centering
+\includegraphics[width=\linewidth,height=0.667\linewidth]{figures/screen_3509.jpg}\\
+{\scriptsize (b) Drawing and OCR text}
+\end{minipage}
+\caption{Letter application: empty drawing screen and the word ``hola'', read as ``Tyla''.}
 \label{fig:ocr}
 \end{figure}
 
@@ -404,8 +411,9 @@ near their edges is the likely cause and was not fully investigated.
 input boxes and the expected code 2, 5, 1, 4.
 \item Fig.~\ref{fig:digits}(b): four drawn digits; the model predicted 2, 5, 8, 4,
 so only 3/4 matched and the login was refused.
-\item Fig.~\ref{fig:ocr}: letter application after authentication, showing
-the drawn word ``hola'' and the OCR text ``Tyla''.
+\item Fig.~\ref{fig:ocr}(a): letter application start screen with the drawing
+box, \textbf{MENU}, \textbf{CLEAR} and \textbf{SEND}.
+\item Fig.~\ref{fig:ocr}(b): the drawn word ``hola'' and the OCR text ``Tyla''.
 \item Fig.~\ref{fig:menu}(a): menu opened with \textbf{MENU}, showing
 \textbf{BACK} and \textbf{LOGOUT}.
 \item Fig.~\ref{fig:menu}(b): ``Logged out! Goodbye!'' shown after
