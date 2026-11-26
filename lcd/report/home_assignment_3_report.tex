@@ -1,0 +1,376 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usepackage{cite}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  pdftitle={Home Assignment 3: MNIST LCD Deployment and Context Switching}
+}
+
+\title{Home Assignment 3: MNIST LCD Deployment and Context Switching}
+\author{\IEEEauthorblockN{Jordán Fernández Ruiz}
+\IEEEauthorblockA{UNI-ID: \texttt{262754IV}\\
+Tallinn University of Technology}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report describes an LCD-based MNIST authentication application and a
+second application for server-side handwriting recognition. The mandatory
+application embeds a fully quantized TensorFlow Lite model in Raspberry Pi
+Pico firmware, preprocesses touch-screen drawings, and compares predictions
+with the expected digits. Authentication also controls context switching to
+the second application. The optional application downsamples a drawing, saves
+it to an SD card, and uploads numbered chunks to an OCR service. The embedded
+model achieves 99.24\% accuracy on the 10,000-image MNIST test set. This
+dataset result is not a measurement of new touch-screen drawings. The Pico
+test recorded 111 correct predictions in 164 newly drawn attempts (67.7\%).
+OCR request statistics remain to be collected.
+\end{abstract}
+
+\begin{IEEEkeywords}
+MNIST, TensorFlow Lite Micro, Raspberry Pi Pico, quantization, context
+switching, chunked HTTP
+\end{IEEEkeywords}
+
+\section{Introduction}
+Homework 3 combines model inference, touch-screen input, and application
+context switching on a Raspberry Pi Pico. The mandatory application uses a
+compact MNIST classifier to authenticate four handwritten digits. A second,
+optional application prepares a larger handwritten image and sends it to a
+server for OCR. The server is external to this firmware project; the Pico
+communicates with it through the \texttt{/api/v1/ocr\_chunked} endpoint.
+
+The implementation retrains the initial CNN from Homework 2 and follows the
+TensorFlow Lite Micro deployment workflow from the course labs
+\cite{tflm,course}. It separates results measured on the MNIST test set from
+measurements that require the evaluation board. This distinction is important:
+dataset accuracy does not establish how well a user-drawn digit is classified
+by the complete touch-screen pipeline.
+
+\section{System Overview}
+Figure~\ref{fig:system} summarizes the two applications and their context
+switches. The digit application processes input on Core 0 while Core 1 handles
+the LCD and touch interface. The letter application uses the same division:
+Core 1 copies the captured bitmap and notifies Core 0; Core 0 preprocesses and
+saves it, then performs the network requests.
+
+\begin{figure*}[!t]
+\centering
+\scalebox{0.9}{%
+\begin{tikzpicture}[
+  stage/.style={
+    draw, rounded corners=2pt, align=center, minimum height=8mm,
+    text width=0.14\textwidth, font=\scriptsize, fill=blue!7
+  },
+  app/.style={
+    draw, rounded corners=3pt, align=center, minimum height=10mm,
+    text width=0.78\textwidth, font=\small\bfseries, fill=green!12
+  },
+  arrow/.style={-{Latex[length=2mm]}, semithick}
+]
+\node[app] (digitapp) at (0,0) {Sub-application 1: MNIST authentication};
+\node[stage] (capture) at (-6,-1.1) {Draw four digits\\on the LCD};
+\node[stage] (preprocess) at (-3,-1.1)
+  {$84\times84$ to $28\times28$\\and int8 quantization};
+\node[stage] (inference) at (0,-1.1) {TFLite Micro\\inference};
+\node[stage] (auth) at (3,-1.1)
+  {Validate expected digits\\and consecutive sequence};
+\node[stage] (switch) at (6,-1.1) {Authenticate;\\jump to app 2};
+\draw[arrow] (capture) -- (preprocess);
+\draw[arrow] (preprocess) -- (inference);
+\draw[arrow] (inference) -- (auth);
+\draw[arrow] (auth) -- (switch);
+
+\node[app] (letterapp) at (0,-2.6) {Sub-application 2: server-side OCR};
+\node[stage] (lettercapture) at (-6,-3.7)
+  {Draw letter\\on the LCD};
+\node[stage] (letterpre) at (-3,-3.7)
+  {Core 0 reduces\\to $180\times60$};
+\node[stage] (sd) at (0,-3.7) {Save on SD; read\\numbered chunks};
+\node[stage] (server) at (3,-3.7) {POST chunks;\\display OCR result};
+\node[stage] (logout) at (6,-3.7) {MENU $\rightarrow$ LOGOUT;\\jump to app 1};
+\draw[arrow] (lettercapture) -- (letterpre);
+\draw[arrow] (letterpre) -- (sd);
+\draw[arrow] (sd) -- (server);
+\draw[arrow] (server) -- (logout);
+\end{tikzpicture}
+}
+\caption{Data paths and context transitions. The server performs the final
+OCR inference; that server implementation is outside this repository.}
+\label{fig:system}
+\end{figure*}
+
+\section{MNIST Authentication Application}
+\subsection{Model and TFLite representation}
+The firmware embeds a newly trained version of the initial Homework 2 CNN as
+a full-int8 TFLite model. The original weights were not saved, so this run
+uses the same architecture and training settings but is not the same model.
+Training used Adam with learning rate 0.001, batch size 128, and 100 epochs.
+Its layers and tensor representation are listed in
+Table~\ref{tab:model}. The model file is 63,456 bytes. The firmware registers
+only the operators used by the network: \texttt{CONV\_2D},
+\texttt{MAX\_POOL\_2D}, \texttt{RESHAPE}, \texttt{FULLY\_CONNECTED}, and
+\texttt{SOFTMAX}.
+
+\begin{table}[!t]
+\centering
+\caption{Embedded MNIST model and tensor metadata.}
+\label{tab:model}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Item & Configuration \\
+\midrule
+Input & $1\times28\times28\times1$, int8 \\
+Convolution 1 & 16 filters, $3\times3$, ReLU \\
+Pooling 1 & Max pooling \\
+Convolution 2 & 32 filters, $3\times3$, ReLU \\
+Pooling 2 & Max pooling \\
+Classifier & Reshape; Dense 64, ReLU \\
+Output & 10-class softmax, int8 \\
+Input quantization & scale 0.0039215689, zero point $-128$ \\
+Output quantization & scale 0.00390625, zero point $-128$ \\
+Embedded model size & 63,456 bytes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Touch preprocessing and inference}
+The digit interface collects an $84\times84$ binary bitmap. Each $3\times3$
+region is reduced to one pixel: if any source pixel is touched, the output
+pixel is set to 255; otherwise it is zero. This produces the model's
+$28\times28$ spatial input. Each pixel is normalized and quantized using the
+input tensor parameters:
+\[
+q_i = \operatorname{clip}\left(
+  \operatorname{round}\left(\frac{p_i/255}{s}\right)+z,\,-128,\,127
+\right),
+\]
+where $p_i$ is the preprocessed pixel, $s$ is the tensor scale, and $z$ is
+the zero point. Both quantization parameters are read from the model tensor.
+Inference selects the output index with the largest int8 value.
+
+The MNIST test-set measurement was 9,924 correct predictions out of 10,000,
+or 99.24\%. This is a software evaluation of the TFLite model on MNIST, not
+an evaluation of the deployed Pico touch-screen pipeline. The firmware
+reserves a 64 KiB tensor arena and prints the actual arena usage after
+allocation. On the Pico, the model used 15,892 bytes of that arena. The
+test application reported an average inference latency of 80,153 microseconds
+over 164 predictions.
+
+\subsection{Authentication and context transition}
+The application collects four digits and compares each prediction with its
+predefined expected digit. A failed or invalid prediction does not authenticate
+the user. The context-switch condition additionally requires the configured
+three-digit sequence to be predicted consecutively and in order. When both
+conditions pass, the firmware calls the context-switch routine and boots the
+letter application. This keeps the application transition behind successful
+authentication rather than treating any matching sequence as a login.
+
+The independent digit test records correct predictions by expected class,
+overall correct/attempted counts, worst-performing observed class, and
+per-sample inference latency. Each login evaluates four inputs. The reported
+serial output recorded 164 attempts, shown in Table~\ref{tab:digit-board}.
+The tester confirmed that every attempt was drawn anew, including repetitions
+of the same digit class. The test therefore exceeds the minimum of 50
+real-time samples.
+
+\begin{table*}[!t]
+\centering
+\caption{Pico touch-screen inference counts reported by the test application.}
+\label{tab:digit-board}
+\small
+\begin{tabular}{@{}c r r c@{}}
+\toprule
+Expected digit & Attempts & Correct & Accuracy \\
+\midrule
+0 & 17 & 15 & 88.2\% \\
+1 & 17 & 13 & 76.5\% \\
+2 & 20 & 13 & 65.0\% \\
+3 & 20 & 17 & 85.0\% \\
+4 & 15 & 12 & 80.0\% \\
+5 & 15 & 6 & 40.0\% \\
+6 & 15 & 7 & 46.7\% \\
+7 & 15 & 10 & 66.7\% \\
+8 & 15 & 10 & 66.7\% \\
+9 & 15 & 8 & 53.3\% \\
+\midrule
+Total & 164 & 111 & 67.7\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Digit 5 was the worst observed class, with 6 correct predictions in 15
+attempts, followed by digit 6 with 7/15. The 67.7\% touch-screen result is
+well below the 99.24\% MNIST test score. Differences in handwriting style,
+centering, stroke thickness, touch noise, and the binary downsampling may
+contribute, but their individual effects were not measured. The results are
+from this test run and may not generalize to other handwriting styles.
+
+\section{Handwriting OCR Application}
+\subsection{Capture, preprocessing, and SD storage}
+The letter application captures a $380\times140$ bitmap on Core 1. Pressing
+\textbf{SEND} copies the raw bitmap to the shared inference structure and
+signals Core 0. Core 0 reduces it to $180\times60$ by max pooling: an output
+pixel is one if any source pixel in its corresponding region is set. The
+result contains 10,800 bytes and is written to \texttt{letter\_ocr.bin} on the
+SD card before upload.
+
+If Wi-Fi configuration or connection is unavailable, the application still
+saves the processed image locally and skips the upload. The HTTP host, Wi-Fi
+settings, request ID prefix, chunk size, and delay are build-time CMake
+options; credentials are not embedded in source code.
+
+\subsection{Chunked HTTP requests}
+The client reads the saved file in chunks and sends one JSON POST request per
+chunk. Each request includes \texttt{request\_id}, a zero-based
+\texttt{packet\_index}, \texttt{total\_packets}, and an \texttt{x} string
+containing the comma-separated pixel values. The default chunk size is 1,024
+bytes and the default delay between requests is 100 ms. The final response's
+\texttt{data} string is displayed on the LCD. Each request has a 20-second
+connection/response timeout.
+
+The firmware records request count, failed responses, average request
+latency, and total transfer time. Average request latency is computed from
+the durations of the POST calls; total transfer time also includes configured
+delays. The recommended experiment varies chunk sizes 256, 512, 1,024, and
+2,048 bytes and delays 0, 100, and 250 ms. These measurements require a Pico,
+SD card, Wi-Fi, and a running OCR server. They are not available in the
+current project data, so Table~\ref{tab:ocr-results} contains no fabricated
+values.
+
+\begin{table*}[!t]
+\centering
+\caption{OCR upload measurements by chunk size and inter-request delay.}
+\label{tab:ocr-results}
+\small
+\begin{tabular}{@{}r r c c@{}}
+\toprule
+Chunk size (bytes) & Delay (ms) & Average request time (us) & Failed requests \\
+\midrule
+256  & 0   & -- & -- \\
+256  & 100 & -- & -- \\
+256  & 250 & -- & -- \\
+512  & 0   & -- & -- \\
+512  & 100 & -- & -- \\
+512  & 250 & -- & -- \\
+1,024 & 0   & -- & -- \\
+1,024 & 100 & -- & -- \\
+1,024 & 250 & -- & -- \\
+2,048 & 0   & -- & -- \\
+2,048 & 100 & -- & -- \\
+2,048 & 250 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The server-side process that combines packets and performs OCR is provided by
+the course service and is not included in this repository. Therefore, the
+table measures the complete client-server request only when the service is
+available; it must not be interpreted as a standalone Pico inference
+measurement.
+
+Before measuring, the expected trade-off is that smaller chunks increase the
+number of HTTP requests and their fixed overhead, while larger chunks reduce
+the number of requests but increase the payload size per request. A nonzero
+delay increases total transfer time directly and may reduce back-to-back
+request pressure on the server. These are hypotheses to compare with the
+measured latency and failure counts, not conclusions from uncollected data.
+
+\section{Context Switching and Flash Layout}
+The digit image is linked at XIP address \texttt{0x10000000}. The vector table
+follows the 256-byte boot stage, so the context-switch routine returns to the
+digit application at offset \texttt{0x100}. The letter application is linked
+at address \texttt{0x10140000}, corresponding to \texttt{0x140000} from the
+start of flash. The linker regions and deployment script use these locations.
+
+\begin{table}[!t]
+\centering
+\caption{Flash allocation for the two Pico applications.}
+\label{tab:flash}
+\small
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Application & XIP start address & Reserved maximum \\
+\midrule
+Digit authentication & \texttt{0x10000000} & 1,280 KiB \\
+Letter / OCR & \texttt{0x10140000} & 768 KiB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The reserved regions total 2 MiB, matching the configured Pico W flash
+capacity \cite{pico}. These are upper bounds for each image, including its
+linked contents; the actual UF2/BIN must fit within its assigned region. The
+letter application's \textbf{MENU $\rightarrow$ LOGOUT} callback signals
+Core 0, which invokes the context-switch routine to return to the digit
+application. The address and offset must remain consistent across the linker
+script, context-switch constants, and flashing command.
+
+The deployment script loads \texttt{build/digit\_recognition.uf2} and then
+\texttt{build/letter\_recognition.bin} with
+\texttt{picotool load ... --offset 0x10140000}. The independent touchscreen
+test is built as \texttt{digit\_recognition\_test}; production images use the
+\texttt{digit\_recognition} and \texttt{letter\_recognition} targets.
+
+\section{Evaluation and Limitations}
+Table~\ref{tab:summary} separates the MNIST result from the reported Pico
+attempts. The 164 newly drawn samples exceed the required minimum of 50.
+OCR timing and failures depend on the network and server and have not yet
+been measured.
+
+\begin{table}[!t]
+\centering
+\caption{Available results and remaining hardware evaluation.}
+\label{tab:summary}
+\small
+\begin{tabular}{@{}p{0.43\columnwidth}p{0.43\columnwidth}@{}}
+\toprule
+Measurement & Status \\
+\midrule
+MNIST test-set accuracy & 99.24\% (9,924/10,000) \\
+Embedded TFLite model size & 63,456 bytes \\
+Pico touch-screen accuracy & 67.7\% (111/164 attempts) \\
+Worst touch-screen digit & 5 (6/15, 40.0\%) \\
+Pico inference latency & 80,153 $\mu$s average \\
+Runtime tensor-arena usage & 15,892 bytes on Pico \\
+OCR request-time matrix & Pending Pico/server experiment \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The reported worst digit applies to this test run; individual handwriting
+styles limit generalization. Context switching and OCR request latency and
+failure rates still require hardware testing.
+
+\section{Conclusion}
+The 63,456-byte int8 model scored 99.24\% on MNIST and 67.7\% across the
+reported Pico attempts. Context switching and OCR measurements remain to be
+verified.
+
+\begin{thebibliography}{00}
+\bibitem{tflm}
+TensorFlow, ``TensorFlow Lite for Microcontrollers,''
+\url{https://www.tensorflow.org/lite/microcontrollers}.
+\bibitem{course}
+TalTech IAS0360 course materials, ``Lab 3.1: Context Switching'' and
+``Lab 3.x: TensorFlow Lite Micro Deployment.''
+\bibitem{pico}
+Raspberry Pi Ltd., ``Raspberry Pi Pico W Datasheet,''
+\url{https://datasheets.raspberrypi.com/picow/pico-w-datasheet.pdf}.
+\end{thebibliography}
+
+\end{document}

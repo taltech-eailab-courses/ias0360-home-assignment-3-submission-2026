@@ -1,6 +1,5 @@
 #include <string.h>
 #include <stdio.h>
-#include <vector>
 #include <cstdint>
 #include "pico/multicore.h"
 
@@ -19,12 +18,6 @@ static bool is_menu_open = false;
 TP_DEV sTP_DEV;
 TP_DRAW sTP_Draw;
 
-static const uint8_t sKernel[KERNEL_SIZE*KERNEL_SIZE] = {
-    58, 44, 58,
-    44, 76, 44,
-    58, 44, 58
-};
-
 static bool prevent_interaction(void) 
 {
     return (inference != NULL && (inference->state == PROCESSING || inference->state == SUCCESS));
@@ -33,24 +26,22 @@ static bool prevent_interaction(void)
 
 void draw_ocr_prediction(void)
 {
-    if (inference != NULL && inference->response != NULL) 
+    if (inference != NULL && inference->state == SUCCESS &&
+        inference->response != NULL)
     {
         int result_y0 = text_field->get_y() + BOX_H + 8;
         GUI_DrawRectangle(text_field->get_x(), result_y0,
                         text_field->get_x() + BOX_W, result_y0 + 36,
                         GREEN, DRAW_EMPTY, DOT_PIXEL_2X2);
         
-        size_t response_length = strlen(inference->response);
-        size_t prefix_length = strlen("Predicted: ");
-        char* dynamic_display_str = (char*)malloc(response_length + prefix_length + 1);
-        if (dynamic_display_str != NULL) {
-            snprintf(dynamic_display_str, response_length + prefix_length + 1, "Predicted: %s", inference->response);
-            GUI_DisString_EN(text_field->get_x() + 20, result_y0 + 8,
-                                dynamic_display_str, &Font20, WHITE, BLACK);
-            free(dynamic_display_str);
-        }
+        char display_text[128];
+        snprintf(display_text, sizeof(display_text), "Predicted: %.117s",
+                 inference->response);
+        GUI_DisString_EN(text_field->get_x() + 20, result_y0 + 8,
+                         display_text, &Font20, WHITE, BLACK);
         free(inference->response);
         inference->response = NULL;
+        inference->state = DEFAULT;
     }
 }
 
@@ -58,17 +49,17 @@ void draw_ocr_prediction(void)
 void on_send_button_pressed(void)
 {
     if (prevent_interaction()) return;
-    // TODO: Apply any preprocessing steps to the input data before sending the HTTP request.
-    text_field->print_data();
-    printf("start processing.\r\n");
+    memcpy(inference->raw_data, text_field->data(), sizeof(inference->raw_data));
+    inference->state = PROCESSING;
+    printf("Letter captured. Saving and sending for OCR.\n");
 
-    // Trigger a http request
     multicore_fifo_push_blocking(OCR_MULTICORE_RUN_INFERENCE_FLAG);
 }
 
 void reset_user_input(void) 
 {
     if (inference != NULL) {
+        memset(inference->raw_data, 0, sizeof(inference->raw_data));
         memset(inference->data, 0, sizeof(inference->data));
         free(inference->response);
         inference->response = NULL;
@@ -123,6 +114,7 @@ void on_logout_button_pressed(void)
     if (prevent_interaction()) return;
 
     printf("Logging out...\n");
+    inference->state = PROCESSING;
     LCD_Clear(LCD_BACKGROUND);
     int screen_center_x = LCD_W / 2;
     int screen_center_y = LCD_H / 2;
@@ -134,9 +126,8 @@ void on_logout_button_pressed(void)
 
 void TP_DrawBoard(void)
 {
-    if (prevent_interaction()) return;
-
     draw_ocr_prediction();
+    if (prevent_interaction()) return;
     TP_Scan(0);
     if (sTP_DEV.chStatus & TP_PRESS_DOWN)
     { 

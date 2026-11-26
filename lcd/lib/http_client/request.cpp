@@ -291,7 +291,7 @@ void HttpRequest::set_body_raw(const char* data, size_t len) {
     st_.body_len = body_.size();
     st_.ctype = "application/json";
 
-    printf("Body content: %.*s\n", (int)st_.body_len, st_.body);
+    printf("Prepared JSON body: %zu bytes\n", st_.body_len);
 }
 
 void HttpRequest::set_body_binary(const uint8_t* data, size_t len) {
@@ -403,7 +403,19 @@ ResponseDataStr HttpRequest::get() {
         return data;
     }
 
+    const uint64_t request_deadline = time_us_64() + 20000000ULL;
     while (!st_.complete) {
+        if (time_us_64() >= request_deadline) {
+            printf("GET request timed out.\n");
+            st_.result = ERR_TIMEOUT;
+            st_.complete = true;
+            if (st_.pcb) {
+                altcp_arg(st_.pcb, nullptr);
+                altcp_abort(st_.pcb);
+                st_.pcb = nullptr;
+            }
+            break;
+        }
         async_context_poll(this->ctx);
         async_context_wait_for_work_ms(this->ctx, 100);
     }
@@ -481,7 +493,19 @@ ResponseDataStr HttpRequest::post() {
         return data;
     }
 
+    const uint64_t request_deadline = time_us_64() + 20000000ULL;
     while (!st_.complete) {
+        if (time_us_64() >= request_deadline) {
+            printf("POST request timed out.\n");
+            st_.result = ERR_TIMEOUT;
+            st_.complete = true;
+            if (st_.pcb) {
+                altcp_arg(st_.pcb, nullptr);
+                altcp_abort(st_.pcb);
+                st_.pcb = nullptr;
+            }
+            break;
+        }
         async_context_poll(this->ctx);
         async_context_wait_for_work_ms(this->ctx, 100);
     }

@@ -11,8 +11,7 @@ target_link_libraries(http_client PUBLIC
 	pico_lwip_mbedtls
 )
 
-# Ensure mbedtls headers are available while building this library
-target_link_libraries(http_client PRIVATE pico_mbedtls)
+target_link_libraries(http_client PUBLIC pico_mbedtls)
 
 # Use our mbedtls config
 target_compile_definitions(http_client PUBLIC PICO_MBEDTLS_CONFIG_FILE="lib/http_client/mbedtls_config.h")

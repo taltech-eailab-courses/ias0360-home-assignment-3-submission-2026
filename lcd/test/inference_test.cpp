@@ -14,6 +14,7 @@
 #include "model_settings.h"
 #include "mnist_model_data.h"
 #include "mnist_image_data.h"
+#include "mnist_preprocessing.h"
 extern "C" {
 	#include "DEV_Config.h"
 }
@@ -60,7 +61,7 @@ int main(void) {
     }
     printf("Model initialized\n");
     
-    uint8_t* test_image_input = ml_model.input_data();
+    int8_t* test_image_input = ml_model.input_data();
     if (test_image_input == nullptr) {
         printf("Cannot set input\n");
         HALT_CORE_1();
@@ -88,7 +89,12 @@ int main(void) {
             printf("\n");
         }
         
-        memcpy(test_image_input, sample_data, byte_size);
+        if (!quantize_mnist_image(sample_data, byte_size, test_image_input,
+                                  byte_size, ml_model.input->params.scale,
+                                  ml_model.input->params.zero_point)) {
+            printf("Failed to prepare test image.\n");
+            continue;
+        }
         
         absolute_time_t inference_start = get_absolute_time();
 
@@ -97,7 +103,7 @@ int main(void) {
         int64_t inference_time_us = absolute_time_diff_us(inference_start, get_absolute_time());
         float inference_time_ms = inference_time_us / 1000.0f;
 
-        if (result == NAN) {
+        if (result < 0 || result >= kCategoryCount) {
             printf("Failed to run inference\n");
         } else {
             printf("Actual: %d, Predicted: %d\n", random, result);

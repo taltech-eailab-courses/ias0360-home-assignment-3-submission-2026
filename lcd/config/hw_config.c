@@ -100,7 +100,7 @@ static sd_sdio_if_t sdio_ifs[] = {
 static sd_card_t sd_cards[] = {
     {   // sd_cards[0]: Socket sd0 using SDIO interface
         .type = SD_IF_SDIO,
-        .spi_if_p = &sdio_ifs[0],
+        .sdio_if_p = &sdio_ifs[0],
         .use_card_detect = false,
         .card_detect_gpio = 9,  
         .card_detected_true = 0, // What the GPIO read returns when a card is

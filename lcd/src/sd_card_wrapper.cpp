@@ -332,7 +332,7 @@ bool SD_CardWrapper::readChunkedFile(const std::string& relPath, std::vector<uin
     // Resize output to hold one chunk
     out_chunks.resize(chunk_size);
 
-    // Move to the end of the file
+    // Move to the requested byte offset.
     fr = f_lseek(&file, static_cast<FSIZE_t>(offset));
     if (fr != FR_OK) {
         printFresult(fr, "f_lseek");
@@ -349,6 +349,7 @@ bool SD_CardWrapper::readChunkedFile(const std::string& relPath, std::vector<uin
         return false;
     }
 
+    out_chunks.resize(br);
     printf("[SD_CardWrapper] Read %u bytes from %s\n", br, abs_path);
     return true;
 }

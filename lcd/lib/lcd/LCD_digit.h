@@ -46,6 +46,9 @@ typedef struct{
 void TP_DrawDigitBoard(void);
 void TP_DrawSuccess(void);
 void TP_DrawPredictedResult(void);
+void Digit_LockDisplay(void);
+void Digit_UnlockDisplay(void);
 void Digit_Init(LCD_SCAN_DIR Lcd_ScanDir, DigitInference_t* _inference);
+void Digit_EnableTestLabels(void);
 
 #endif

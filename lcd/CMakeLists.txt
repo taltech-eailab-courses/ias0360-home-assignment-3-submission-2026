@@ -22,6 +22,22 @@ include(pico_sdk_import.cmake)
 project(${PROGRAM_NAME} C CXX ASM)
 set(PICO_CYW43_ARCH lwip_sys_freertos CACHE STRING "" FORCE)
 
+set(OCR_SERVER_HOST "" CACHE STRING "OCR server hostname or IP")
+set(OCR_SERVER_URL "/api/v1/ocr_chunked" CACHE STRING "OCR upload endpoint")
+set(OCR_SERVER_PORT 80 CACHE STRING "OCR server port")
+set(OCR_WIFI_SSID "" CACHE STRING "Wi-Fi network name")
+set(OCR_WIFI_PASSWORD "" CACHE STRING "Wi-Fi password")
+include(config/wifi.cmake)
+set(OCR_STUDENT_ID "student" CACHE STRING "Request ID prefix")
+set(OCR_CHUNK_SIZE 1024 CACHE STRING "Image bytes sent per OCR request")
+set(OCR_CHUNK_DELAY_MS 100 CACHE STRING "Delay between OCR chunk requests")
+if(OCR_CHUNK_SIZE LESS 1)
+    message(FATAL_ERROR "OCR_CHUNK_SIZE must be greater than zero")
+endif()
+if(OCR_CHUNK_DELAY_MS LESS 0)
+    message(FATAL_ERROR "OCR_CHUNK_DELAY_MS must not be negative")
+endif()
+
 
 pico_sdk_init()
 
@@ -50,6 +66,22 @@ add_library(sd_card_wrapper
     config/hw_config.c
 )
 
+add_library(ocr_pipeline src/ocr_pipeline.cpp)
+target_include_directories(ocr_pipeline PUBLIC ${CMAKE_CURRENT_LIST_DIR}/src)
+target_link_libraries(ocr_pipeline PUBLIC http_client sd_card_wrapper PRIVATE lcd pico_rand)
+target_compile_definitions(ocr_pipeline PUBLIC
+    OCR_STUDENT_ID="${OCR_STUDENT_ID}"
+    OCR_CHUNK_SIZE=${OCR_CHUNK_SIZE}
+    OCR_CHUNK_DELAY_MS=${OCR_CHUNK_DELAY_MS}
+)
+target_compile_definitions(http_client PUBLIC
+    LCD_OCR_HOST="${OCR_SERVER_HOST}"
+    LCD_OCR_URL="${OCR_SERVER_URL}"
+    LCD_OCR_PORT=${OCR_SERVER_PORT}
+    LCD_OCR_WIFI_SSID="${OCR_WIFI_SSID}"
+    LCD_OCR_WIFI_PASSWORD="${OCR_WIFI_PASSWORD}"
+)
+
 target_include_directories(sd_card_wrapper PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/lib/sd_card_driver
 )
@@ -72,6 +104,7 @@ add_executable(letter_recognition_test test/letter_recognition_test.cpp) # to te
 target_include_directories(digit_recognition
     PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/.
+    ${CMAKE_CURRENT_LIST_DIR}/src
 )
 target_include_directories(letter_recognition
     PRIVATE
@@ -86,10 +119,12 @@ target_include_directories(tensor_arena_test
 target_include_directories(local_inference_test
     PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/.
+    ${CMAKE_CURRENT_LIST_DIR}/src
 )
 target_include_directories(digit_recognition_test
     PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/.
+    ${CMAKE_CURRENT_LIST_DIR}/src
 )
 target_include_directories(letter_recognition_test
     PRIVATE
@@ -150,6 +185,7 @@ target_link_libraries(
     font 
     config
     context
+    ocr_pipeline
     http_client
     pico_stdlib
     hardware_spi 
@@ -216,6 +252,7 @@ target_link_libraries(
     lcd 
     font 
     config
+    ocr_pipeline
     http_client
     pico_stdlib
     hardware_spi 

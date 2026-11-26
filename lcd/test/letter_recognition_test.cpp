@@ -1,122 +1,116 @@
-#include <stdio.h>
-#include <vector>
-#include <cstring> 
+#include <cstdio>
+#include <cstdlib>
 
 #include "pico/cyw43_arch.h"
-#include "pico/stdlib.h"
 #include "pico/multicore.h"
-#include "pico/sync.h"
-#include "hardware/watchdog.h"
-#include "hardware/sync.h"
+#include "pico/stdlib.h"
+#include "hardware/timer.h"
 
 extern "C" {
-	#include "LCD_Driver.h"
-	#include "LCD_Touch.h"
-	#include "LCD_GUI.h"
-	#include "DEV_Config.h"
+#include "DEV_Config.h"
 }
 
 #include "LCD_letter.h"
+#include "ocr_pipeline.hpp"
 #include "request.hpp"
-#include "sd_card_wrapper.hpp"
 
-// TODO: Define SD card filename, request chunk size, and set your student ID.
-#define SD_CARD_FILENAME "large_request_data_test.bin"
-#define REQUEST_CHUNK_SIZE 1024
-#define REQUEST_ID "YOUR_STUDENT_ID"
+static OCR_Inference inference = {};
 
-mutex_t mutex;
-OCR_Inference inference;
-
-static inline void debug_unpause_timer(void) {
-    timer_hw->dbgpause = 0; 
+static void debug_unpause_timer()
+{
+    timer_hw->dbgpause = 0;
 }
 
-// run core0 loop that displays UI and handle user interaction
-void core1_entry() {
-    while(true) {
+static bool connect_to_wifi()
+{
+    if (cyw43_arch_init() != 0) {
+        printf("Wi-Fi initialization failed.\n");
+        return false;
+    }
+    if (HOST[0] == '\0' || WIFI_SSID[0] == '\0') {
+        printf("Set OCR_SERVER_HOST and OCR_WIFI_SSID to enable OCR requests.\n");
+        return false;
+    }
+
+    cyw43_arch_enable_sta_mode();
+    const int result = cyw43_arch_wifi_connect_timeout_ms(
+        WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 20000);
+    if (result != 0) {
+        printf("Could not connect to the configured Wi-Fi network (%d).\n", result);
+        return false;
+    }
+    printf("Wi-Fi connected.\n");
+    return true;
+}
+
+static void lcd_core()
+{
+    while (true) {
         LCD_SetBackLight(1000);
         TP_DrawBoard();
     }
 }
 
-// TODO: Implement writing data to the SD card.
-int write_data_to_sd_card(SD_CardWrapper &sd_card, uint8_t* data) {
-    return 0;
-}
-
-// TODO: Implement reading data from SD card chunk by chunk with REQUEST_CHUNK_SIZE and sending it as a POST request to the server.
-int read_data_from_sd_card_and_post_request(SD_CardWrapper &sd_card, HttpRequest *request) {
-    return 0;
-}
-
-int main(void)
+int main()
 {
     System_Init();
-    debug_unpause_timer();  
-    
-    mutex_init(&mutex);  // Initialize the mutex
-
-    sleep_ms(5000);
-
-    if (cyw43_arch_init()) {
-        printf("Wi-Fi chip init failed\n");
-        return -1;
-    }
-    printf("Wi-Fi chip initialized successfully\n");
-
-    cyw43_arch_enable_sta_mode();
-
-    // Connect to the WiFI network - loop until connected
-    printf("Start connecting wifi.\n");
-    while(cyw43_arch_wifi_connect_timeout_ms(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 30000) != 0){
-        printf("Attempting to connect...\n");
-    }
-    // Print a success message once connected
-    printf("WiFi connected successfully! \n");
-    
-	LCD_SCAN_DIR  lcd_scan_dir = SCAN_DIR_DFT;
-	Letter_Init(lcd_scan_dir, &inference);
-
-    // run core1 loop that handles user interface
-    multicore_launch_core1(core1_entry);
-
-    HttpRequest request(URL_REQUEST);
+    debug_unpause_timer();
+    const bool wifi_ready = connect_to_wifi();
     SD_CardWrapper sd_card;
-	
-	while(1) {
-        uint32_t g = multicore_fifo_pop_blocking();
-        // Acquire the mutex (blocking)
-        mutex_enter_blocking(&mutex);  
+    HttpRequest request(URL_REQUEST);
 
-		// Retrieve data from inference
+    printf("OCR test configuration: chunk size %d bytes, delay %d ms.\n",
+           OCR_CHUNK_SIZE, OCR_CHUNK_DELAY_MS);
+    Letter_Init(SCAN_DIR_DFT, &inference);
+    multicore_launch_core1(lcd_core);
+
+    while (true) {
+        const uint32_t message = multicore_fifo_pop_blocking();
+        if (message == CORE1_EXIT_FLAG) {
+            printf("Logout received. Test application is stopping.\n");
+            multicore_reset_core1();
+            while (true) tight_loop_contents();
+        }
+        if (message != OCR_MULTICORE_RUN_INFERENCE_FLAG) continue;
+
         inference.state = PROCESSING;
-
-        // Store data on SD card 
-        printf("Writing data to SD card...\n");
-
-        if (write_data_to_sd_card(sd_card, inference.data)) {
-            printf("Failed to write data to SD card.\n");
-            // Release the mutex
+        const bool preprocessed =
+            preprocess_letter(inference.raw_data, inference.data);
+        const bool saved = preprocessed &&
+            save_letter_to_sd(sd_card, OCR_DATA_FILENAME,
+                              inference.data, sizeof(inference.data));
+        if (!saved) {
+            printf("Could not preprocess or save the drawing to the SD card.\n");
             inference.state = DEFAULT;
-            mutex_exit(&mutex);
             continue;
         }
-        printf("Data written to SD card.\n");
-
-        // Retrieve data from SD card and send to server chunk by chunk
-		printf("Sending a request...\n");
-        
-        if (read_data_from_sd_card_and_post_request(sd_card, &request)) {
-            printf("Failed to send POST request with chunked body from SD card.\n");
-        } else {
-            printf("POST request with chunked body from SD card sent successfully.\n");
+        if (!wifi_ready) {
+            printf("Drawing saved to SD; OCR upload skipped because Wi-Fi is unavailable.\n");
+            inference.state = DEFAULT;
+            continue;
         }
-        
-		// Release the mutex
-		inference.state = DEFAULT;
-        //Return the resource
-        mutex_exit(&mutex);
-	}
-	return 0;
+
+        OcrUploadSummary summary{};
+        const bool uploaded = upload_letter_from_sd(
+            sd_card, request, OCR_DATA_FILENAME, sizeof(inference.data),
+            OCR_CHUNK_SIZE, OCR_CHUNK_DELAY_MS, OCR_STUDENT_ID, &summary);
+        const uint64_t average_us = summary.request_count == 0
+            ? 0
+            : summary.request_time_us / summary.request_count;
+        printf("OCR requests: %u, failures: %u, average request: %llu us, "
+               "transfer: %llu us\n",
+               static_cast<unsigned>(summary.request_count),
+               static_cast<unsigned>(summary.failed_requests),
+               static_cast<unsigned long long>(average_us),
+               static_cast<unsigned long long>(summary.transfer_time_us));
+        if (uploaded) {
+            inference.response = summary.response;
+            summary.response = nullptr;
+            inference.state = SUCCESS;
+        } else {
+            printf("OCR upload failed. The drawing remains saved on the SD card.\n");
+            free(summary.response);
+            inference.state = DEFAULT;
+        }
+    }
 }

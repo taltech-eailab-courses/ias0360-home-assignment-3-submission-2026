@@ -5,8 +5,7 @@
 
 #include "model.h"
 #include "model_settings.h"
-// TODO: Import your model data
-
+#include "mnist_model_data.h"
 
 
 Model::Model() :
@@ -17,25 +16,7 @@ Model::Model() :
 {
 }
 
-Model::~Model()
-{
-    if (interpreter != NULL) {
-        delete interpreter;
-        interpreter = NULL;
-    }
-    if (model != NULL) {
-        delete model;
-        model = NULL;
-    }
-    if (input != NULL) {
-        delete input;
-        input = NULL;
-    }
-    if (error_reporter != NULL) {
-        delete error_reporter;
-        error_reporter = NULL;
-    }
-}
+Model::~Model() = default;
 
 int Model::setup() 
 {
@@ -43,7 +24,11 @@ int Model::setup()
   error_reporter = &micro_error_reporter;
 
   model = tflite::GetModel(mnist_model_data);
-  if (model->version() != TFLITE_SCHEMA_VERSION) {
+  if (model == nullptr || model->version() != TFLITE_SCHEMA_VERSION) {
+    if (model == nullptr) {
+      TF_LITE_REPORT_ERROR(error_reporter, "Could not read the MNIST model.");
+      return 0;
+    }
     TF_LITE_REPORT_ERROR(error_reporter,
                          "Model provided is schema version %d not equal "
                          "to supported version %d.",
@@ -51,29 +36,45 @@ int Model::setup()
     return 0;
   }
 
-  // TODO: Add operations according to your model.
-  static tflite::MicroMutableOpResolver<> micro_op_resolver;
-  
-  static uint8_t tensor_arena[arena_size];
-  // Build an interpreter to run the model with.
-  // NOLINTNEXTLINE(runtime-global-variables)
+  static tflite::MicroMutableOpResolver<5> micro_op_resolver;
+  if (micro_op_resolver.AddConv2D() != kTfLiteOk ||
+      micro_op_resolver.AddMaxPool2D() != kTfLiteOk ||
+      micro_op_resolver.AddReshape() != kTfLiteOk ||
+      micro_op_resolver.AddFullyConnected() != kTfLiteOk ||
+      micro_op_resolver.AddSoftmax() != kTfLiteOk) {
+    TF_LITE_REPORT_ERROR(error_reporter, "Failed to register model operations.");
+    return 0;
+  }
+
+  alignas(16) static uint8_t tensor_arena[arena_size];
   static tflite::MicroInterpreter static_interpreter(
       model, micro_op_resolver, tensor_arena, arena_size);
   interpreter = &static_interpreter;
 
-  // TODO: Allocate tensors for the model.
+  if (interpreter->AllocateTensors() != kTfLiteOk) {
+    TF_LITE_REPORT_ERROR(error_reporter, "Failed to allocate model tensors.");
+    return 0;
+  }
 
-  // Get information about the memory area to use for the model's input.
   input = interpreter->input(0);
+  const TfLiteTensor* output = interpreter->output(0);
+  if (input == nullptr || output == nullptr ||
+      input->type != kTfLiteInt8 || input->bytes != kMaxImageSize ||
+      output->type != kTfLiteInt8 || output->dims == nullptr ||
+      output->dims->size < 1 ||
+      output->dims->data[output->dims->size - 1] != kCategoryCount) {
+    TF_LITE_REPORT_ERROR(error_reporter, "Unexpected MNIST model tensor shape or type.");
+    return 0;
+  }
 
   return 1;
 }
 
-uint8_t* Model::input_data() {
+int8_t* Model::input_data() {
   if (input == nullptr) {
     return nullptr;
   }
-  return input->data.uint8;
+  return input->data.int8;
 }
 
 int Model::byte_size() {
@@ -85,15 +86,27 @@ int Model::byte_size() {
 
 int Model::predict()
 {
-  printf("Invocation started\n");
-  // TODO:  Run invoke inference, if error, return -1
-
-  printf("Invocation finished\n");
+  if (interpreter == nullptr) {
+    return -1;
+  }
+  if (interpreter->Invoke() != kTfLiteOk) {
+    TF_LITE_REPORT_ERROR(error_reporter, "Model inference failed.");
+    return -1;
+  }
 
   TfLiteTensor* output = interpreter->output(0);
+  if (output == nullptr || output->type != kTfLiteInt8 ||
+      output->dims == nullptr || output->dims->size < 1 ||
+      output->dims->data[output->dims->size - 1] != kCategoryCount) {
+    TF_LITE_REPORT_ERROR(error_reporter, "Unexpected model output tensor.");
+    return -1;
+  }
 
-  int result = -1;
-  // TODO: Return an index of the output neuron, which has maximum probability.
-
-  return result;
+  int best_index = 0;
+  for (int i = 1; i < kCategoryCount; ++i) {
+    if (output->data.int8[i] > output->data.int8[best_index]) {
+      best_index = i;
+    }
+  }
+  return best_index;
 }
