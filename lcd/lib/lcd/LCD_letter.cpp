@@ -137,6 +137,7 @@ void TP_DrawBoard(void)
 
         // printf("horizontal x:%d,y:%d\n", sTP_Draw.Xpoint, sTP_Draw.Ypoint);
         if (is_menu_open) {
+            printf("Menu touch x=%d y=%d\n", sTP_Draw.Xpoint, sTP_Draw.Ypoint);
             if (back_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
             {
                 printf("Back button pressed\n");

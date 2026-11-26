@@ -344,8 +344,44 @@ serial log of the digit application showed
 \texttt{Authentication succeeded}, followed by
 \texttt{Jumping to image at address 0x10140000}, and the letter application
 then appeared on the LCD and returned an OCR prediction for a drawn letter.
-The return path (\textbf{MENU $\rightarrow$ LOGOUT}) is implemented, but its
-result was not recorded in the serial log and is therefore not claimed here.
+Figure~\ref{fig:photos} shows the screens captured on the board. In the
+authentication attempt the model predicted 2, 5, 8, 4 for the expected code
+2, 5, 1, 4, so one digit (the ``1'') was misread. In the letter application,
+the free-hand word ``hola'' produced the OCR text ``Tyla'', which confirms
+that the whole path works while showing the limited quality of the OCR on
+cursive input. Pressing \textbf{MENU} opens the \textbf{BACK}/\textbf{LOGOUT}
+screen, and \textbf{LOGOUT} shows the ``Logged out!'' message and signals
+Core~0, which calls the context-switch routine back to the digit application
+(serial log: \texttt{Logout button pressed}, \texttt{Logging out...}).
+During testing, a tap intended for \textbf{BACK} was once registered as
+\textbf{LOGOUT}; the two buttons are 20~px apart, so touch-calibration error
+near their edges is the likely cause and was not fully investigated.
+
+\begin{figure*}[!t]
+\centering
+\begin{minipage}[t]{0.19\textwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3525.jpg}\\
+{\scriptsize (a) Digit login screen}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.19\textwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3526.jpg}\\
+{\scriptsize (b) Digits predicted 2, 5, 8, 4}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.19\textwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3509.jpg}\\
+{\scriptsize (c) Letter app, OCR result}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.19\textwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3522.jpg}\\
+{\scriptsize (d) MENU: BACK/LOGOUT}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.19\textwidth}\centering
+\includegraphics[width=\linewidth]{figures/IMG_3524.jpg}\\
+{\scriptsize (e) Logout message}
+\end{minipage}
+\caption{Photographs of both applications running on the Pico W.}
+\label{fig:photos}
+\end{figure*}
 
 \subsection{Problems found and fixes}
 \begin{itemize}
@@ -396,11 +432,11 @@ OCR failed requests & 7 of 492 (1.4\%), only 256/512 B chunks \\
 \end{table}
 
 The reported worst digit applies to this test run; individual handwriting
-styles limit generalization. The digit-to-letter context switch was confirmed on hardware; the logout return path was not recorded.
+styles limit generalization. Both context-switch directions were exercised on hardware.
 
 \section{Conclusion}
 The 63,456-byte int8 model scored 99.24\% on MNIST and 67.7\% across the
-reported Pico attempts. OCR uploads completed with 1.4\% failed requests; the digit-to-letter context switch worked on hardware, while the logout return was not recorded.
+reported Pico attempts. OCR uploads completed with 1.4\% failed requests; both context-switch directions were exercised on hardware.
 
 \begin{thebibliography}{00}
 \bibitem{tflm}
