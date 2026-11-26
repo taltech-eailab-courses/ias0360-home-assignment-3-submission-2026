@@ -180,3 +180,39 @@ statistically conclusive ranking.
 Known limitation: after roughly 500 consecutive requests the firmware
 occasionally stopped with an lwIP `tcp_write` assertion. The experiment was
 restarted in that case, and only complete 12-combination runs are reported.
+
+## Hardware validation
+
+Both images were flashed with `picotool load -f` (software reboot, no BOOTSEL
+after the first flash):
+
+```
+picotool load -f build/digit_recognition.uf2
+picotool load -f build/letter_recognition.bin --offset 0x10140000
+picotool reboot
+```
+
+- Digit login: with the code 2-5-1-4 the model predicted 2, 5, 8, 4
+  (3/4 digits), so login was refused; on a full match the serial log shows
+  `Authentication succeeded` and `Jumping to image at address 0x10140000`.
+- Letter application: appears after the switch; the drawn word "hola" was
+  returned by the OCR server as "Tyla".
+- MENU opens BACK/LOGOUT; LOGOUT shows "Logged out! Goodbye!" and signals
+  Core 0 to call the context-switch routine back to the digit application
+  (return to the digit screen after the message was not captured in a log).
+- Photos are in `report/figures/` and used in the report.
+
+### Problems found
+
+- Blank screen after the switch: the letter app waited for Wi-Fi (up to
+  4 x 20 s) before starting the LCD core. The LCD now starts first.
+- Out of memory at start-up: removed a duplicate 53 KB drawing copy.
+- The server accepts 0-based `packet_index` (last = total-1), not 1-based.
+- Faint strokes were misread: touch samples are interpolated and drawn 5x5.
+- DNS had no timeout (5 s added) and a freed lwIP connection was closed again
+  (panic in `tcp_write`); callbacks are detached and the pointer cleared.
+  A rare panic remains after about 500 requests.
+- Wi-Fi times out intermittently (error -2): 4 retries; if it still fails the
+  drawing is only saved to the SD card.
+- A tap on BACK was once registered as LOGOUT; `Menu touch x=.. y=..` is
+  printed over serial to investigate. Cause not confirmed.
