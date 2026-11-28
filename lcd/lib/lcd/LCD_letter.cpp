@@ -1,7 +1,10 @@
-#include <string.h>
-#include <stdio.h>
-#include <vector>
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
 #include "pico/multicore.h"
 
 #include "LCD_letter.h"
@@ -15,73 +18,107 @@ static Button* back_button;
 static Button* logout_button;
 
 static bool is_menu_open = false;
+static int s_last_x = -1;
+static int s_last_y = -1;
+static uint32_t s_last_touch_ms = 0;
 
 TP_DEV sTP_DEV;
 TP_DRAW sTP_Draw;
 
-static const uint8_t sKernel[KERNEL_SIZE*KERNEL_SIZE] = {
+static const uint8_t sKernel[KERNEL_SIZE * KERNEL_SIZE] = {
     58, 44, 58,
     44, 76, 44,
     58, 44, 58
 };
 
-static bool prevent_interaction(void) 
+static bool prevent_interaction(void)
 {
     return (inference != NULL && (inference->state == PROCESSING || inference->state == SUCCESS));
 }
 
+// Preprocess the 380x140 TextField binary canvas (inner 360x120 region with MARGIN=10)
+// into a 180x60 (10,800-byte) grayscale OCR buffer using 3x3 kernel thickening + 2x2 average pooling
+// in O(1) stack memory (zero static .bss buffer, saving 86.4 KB of RP2040 SRAM).
+static inline uint8_t convolve_pixel_3x3(const uint8_t* raw, int x, int y)
+{
+    uint16_t v = 0;
+    for (int ky = -1; ky <= 1; ky++) {
+        int sy = y - ky;
+        if (sy < 0 || sy >= DATA_SIZE_H) continue;
+        int raw_y = sy + MARGIN;
+        for (int kx = -1; kx <= 1; kx++) {
+            int sx = x - kx;
+            if (sx < 0 || sx >= DATA_SIZE_W) continue;
+            if (raw[raw_y * BOX_W + (sx + MARGIN)]) {
+                v += sKernel[(ky + 1) * KERNEL_SIZE + (kx + 1)];
+            }
+        }
+    }
+    return (v > 255) ? 255 : static_cast<uint8_t>(v);
+}
+
+static void preprocess_letter_canvas(const TextField& field, uint8_t* out_180x60)
+{
+    const uint8_t* raw = field.data();
+    for (int ry = 0; ry < RESULT_H; ry++) {
+        for (int rx = 0; rx < RESULT_W; rx++) {
+            uint16_t sum = static_cast<uint16_t>(convolve_pixel_3x3(raw, 2 * rx,     2 * ry))
+                         + static_cast<uint16_t>(convolve_pixel_3x3(raw, 2 * rx + 1, 2 * ry))
+                         + static_cast<uint16_t>(convolve_pixel_3x3(raw, 2 * rx,     2 * ry + 1))
+                         + static_cast<uint16_t>(convolve_pixel_3x3(raw, 2 * rx + 1, 2 * ry + 1));
+            out_180x60[ry * RESULT_W + rx] = static_cast<uint8_t>(sum / 4);
+        }
+    }
+}
 
 void draw_ocr_prediction(void)
 {
-    if (inference != NULL && inference->response != NULL) 
-    {
-        int result_y0 = text_field->get_y() + BOX_H + 8;
+    if (inference != NULL && inference->response != NULL) {
+        int result_y0 = text_field->get_y() + BOX_H + 4;
+        LCD_SetArealColor(text_field->get_x(), result_y0,
+                          text_field->get_x() + BOX_W, result_y0 + 34, WHITE);
         GUI_DrawRectangle(text_field->get_x(), result_y0,
-                        text_field->get_x() + BOX_W, result_y0 + 36,
-                        GREEN, DRAW_EMPTY, DOT_PIXEL_2X2);
-        
-        size_t response_length = strlen(inference->response);
-        size_t prefix_length = strlen("Predicted: ");
-        char* dynamic_display_str = (char*)malloc(response_length + prefix_length + 1);
-        if (dynamic_display_str != NULL) {
-            snprintf(dynamic_display_str, response_length + prefix_length + 1, "Predicted: %s", inference->response);
-            GUI_DisString_EN(text_field->get_x() + 20, result_y0 + 8,
-                                dynamic_display_str, &Font20, WHITE, BLACK);
-            free(dynamic_display_str);
-        }
+                          text_field->get_x() + BOX_W, result_y0 + 34,
+                          GREEN, DRAW_EMPTY, DOT_PIXEL_2X2);
+
+        char display_buf[64];
+        snprintf(display_buf, sizeof(display_buf), "Predicted: %.40s", inference->response);
+        GUI_DisString_EN(text_field->get_x() + 12, result_y0 + 7,
+                         display_buf, &Font20, WHITE, BLACK);
         free(inference->response);
         inference->response = NULL;
     }
 }
-
 
 void on_send_button_pressed(void)
 {
     if (prevent_interaction()) return;
-    // TODO: Apply any preprocessing steps to the input data before sending the HTTP request.
-    text_field->print_data();
-    printf("start processing.\r\n");
+    preprocess_letter_canvas(*text_field, inference->data);
+    printf("Letter canvas preprocessed to %dx%d (%d bytes). Starting SD + chunked HTTP.\r\n",
+           RESULT_W, RESULT_H, DATA_SIZE);
 
-    // Trigger a http request
     multicore_fifo_push_blocking(OCR_MULTICORE_RUN_INFERENCE_FLAG);
 }
 
-void reset_user_input(void) 
+void reset_user_input(void)
 {
     if (inference != NULL) {
         memset(inference->data, 0, sizeof(inference->data));
-        free(inference->response);
-        inference->response = NULL;
+        if (inference->response != NULL) {
+            free(inference->response);
+            inference->response = NULL;
+        }
         inference->state = DEFAULT;
     }
+    s_last_x = -1;
+    s_last_y = -1;
     text_field->clear_data();
 }
 
-void reset_display(void) {
+void reset_display(void)
+{
     LCD_Clear(LCD_BACKGROUND);
-
     TP_DrawHeader();
-
     menu_button->draw();
     send_button->draw();
     clear_button->draw();
@@ -91,19 +128,17 @@ void reset_display(void) {
 void on_clear_button_pressed(void)
 {
     if (prevent_interaction()) return;
-
-    reset_display();
     reset_user_input();
+    reset_display();
 }
 
 void on_menu_button_pressed(void)
 {
     if (prevent_interaction()) return;
-
-    printf("Menu button pressed. (Not implemented)\n");
+    printf("Menu button pressed.\n");
     reset_user_input();
-
     LCD_Clear(LCD_BACKGROUND);
+    TP_DrawHeader();
     back_button->draw();
     logout_button->draw();
     is_menu_open = true;
@@ -113,23 +148,35 @@ void on_back_button_pressed(void)
 {
     if (prevent_interaction()) return;
     printf("Back button pressed.\n");
-
-    reset_display();
     is_menu_open = false;
+    reset_display();
 }
 
 void on_logout_button_pressed(void)
 {
     if (prevent_interaction()) return;
-
     printf("Logging out...\n");
+    inference->state = PROCESSING;
     LCD_Clear(LCD_BACKGROUND);
     int screen_center_x = LCD_W / 2;
     int screen_center_y = LCD_H / 2;
-    GUI_DisString_EN(screen_center_x - (screen_center_x / 2), screen_center_y, "Logged out!", &Font24, WHITE, BLACK);
-    GUI_DisString_EN(screen_center_x - (screen_center_x / 2), screen_center_y + 26, "Goodbye!", &Font20, WHITE, BLACK);
-    sleep_ms(1000);
+    GUI_DisString_EN(screen_center_x - 95, screen_center_y - 10, "Logged out!", &Font24, WHITE, BLACK);
+    GUI_DisString_EN(screen_center_x - 130, screen_center_y + 24, "Returning to App 1...", &Font16, WHITE, BLACK);
+    sleep_ms(600);
     multicore_fifo_push_blocking(CORE1_EXIT_FLAG);
+}
+
+static void draw_letter_segment(int x0, int y0, int x1, int y1)
+{
+    int steps = std::max(std::abs(x1 - x0), std::abs(y1 - y0)) / 2 + 1;
+    for (int s = 0; s <= steps; s++) {
+        int px = x0 + (x1 - x0) * s / steps;
+        int py = y0 + (y1 - y0) * s / steps;
+        if (text_field->is_box_touched(px, py)) {
+            text_field->set_pixel(px, py);
+            GUI_DrawPoint(px, py, BLACK, DOT_PIXEL_3X3, DOT_FILL_AROUND);
+        }
+    }
 }
 
 void TP_DrawBoard(void)
@@ -138,82 +185,91 @@ void TP_DrawBoard(void)
 
     draw_ocr_prediction();
     TP_Scan(0);
-    if (sTP_DEV.chStatus & TP_PRESS_DOWN)
-    { 
+    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    if (sTP_DEV.chStatus & TP_PRESS_DOWN) {
         spi_init(SPI_PORT, 10000000);
         sTP_Draw.Color = BLACK;
 
-        // printf("horizontal x:%d,y:%d\n", sTP_Draw.Xpoint, sTP_Draw.Ypoint);
         if (is_menu_open) {
-            if (back_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
-            {
-                printf("Back button pressed\n");
+            s_last_x = -1;
+            if (back_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint)) {
                 back_button->call_cb();
-            }
-            else if (logout_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
-            {
-                printf("Logout button pressed\n");
+            } else if (logout_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint)) {
                 logout_button->call_cb();
             }
-        }
-        else
-        {
-            if (clear_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
-            { 
-                printf("Clear button pressed\n");
+        } else {
+            if (clear_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint)) {
+                s_last_x = -1;
                 clear_button->call_cb();
-            }
-            else if (send_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
-            { 
-                printf("Send button pressed\n");
+            } else if (send_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint)) {
+                s_last_x = -1;
                 send_button->call_cb();
-
-            } 
-            else if (menu_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
-            {
-                printf("Menu button pressed\n");
+            } else if (menu_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint)) {
+                s_last_x = -1;
                 menu_button->call_cb();
-            }
-            else if (text_field->is_box_touched(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
-            {
-                text_field->set_pixel(sTP_Draw.Xpoint, sTP_Draw.Ypoint);
-                GUI_DrawPoint(sTP_Draw.Xpoint, sTP_Draw.Ypoint, BLACK, DOT_PIXEL_5X5, DOT_FILL_RIGHTUP);
+            } else if (text_field->is_box_touched(sTP_Draw.Xpoint, sTP_Draw.Ypoint)) {
+                if (s_last_x >= 0 && (now_ms - s_last_touch_ms) < 120) {
+                    draw_letter_segment(s_last_x, s_last_y, sTP_Draw.Xpoint, sTP_Draw.Ypoint);
+                } else {
+                    text_field->set_pixel(sTP_Draw.Xpoint, sTP_Draw.Ypoint);
+                    GUI_DrawPoint(sTP_Draw.Xpoint, sTP_Draw.Ypoint, BLACK, DOT_PIXEL_3X3, DOT_FILL_AROUND);
+                }
+                s_last_x = sTP_Draw.Xpoint;
+                s_last_y = sTP_Draw.Ypoint;
+                s_last_touch_ms = now_ms;
+            } else {
+                s_last_x = -1;
             }
         }
         spi_init(SPI_PORT, 5000000);
+    } else {
+        s_last_x = -1;
+        s_last_y = -1;
     }
     SPI4W_Write_Byte(0xFF);
 }
 
+void TP_RenderOcrSampleOnBox(const uint8_t* img180x60)
+{
+    if (text_field == NULL || img180x60 == NULL) return;
+    text_field->clear_data();
+    text_field->draw_box();
+    int bx = text_field->get_x() + MARGIN;
+    int by = text_field->get_y() + MARGIN;
+    for (int ry = 0; ry < RESULT_H; ry++) {
+        for (int rx = 0; rx < RESULT_W; rx++) {
+            if (img180x60[ry * RESULT_W + rx] > 48) {
+                GUI_DrawPoint(bx + rx * 2, by + ry * 2, BLACK, DOT_PIXEL_2X2, DOT_FILL_AROUND);
+            }
+        }
+    }
+}
 
 void Letter_Init(LCD_SCAN_DIR lcd_scan_dir, OCR_Inference* _inference)
 {
     LCD_Init(lcd_scan_dir, 1000);
     TP_Init(lcd_scan_dir, &sTP_DEV, &sTP_Draw);
-
     TP_GetAdFac();
 
     inference = _inference;
     inference->state = DEFAULT;
+    inference->response = NULL;
+    is_menu_open = false;
 
-    TP_DrawHeader();
-
-    send_button = new Button(SEND_X0, SEND_Y0, BUTTON_W, BUTTON_H, "SEND", DOT_PIXEL_2X2, BLUE, WHITE, 22, 13);
+    send_button = new Button(SEND_X0, SEND_Y0, BUTTON_W, BUTTON_H, "SEND", DOT_PIXEL_2X2, BLUE, WHITE, 22, 12);
     send_button->set_callback(on_send_button_pressed);
-    clear_button = new Button(CLEAR_X0, CLEAR_Y0, BUTTON_W, BUTTON_H, "CLEAR", DOT_PIXEL_2X2, RED, WHITE, 18, 13);
+    clear_button = new Button(CLEAR_X0, CLEAR_Y0, BUTTON_W, BUTTON_H, "CLEAR", DOT_PIXEL_2X2, RED, WHITE, 18, 12);
     clear_button->set_callback(on_clear_button_pressed);
 
-    menu_button = new Button(MENU_X0, MENU_Y0, 60, BUTTON_H, "MENU", DOT_PIXEL_2X2, GREEN, WHITE, 4, 13);
+    menu_button = new Button(MENU_X0, MENU_Y0, 68, BUTTON_H, "MENU", DOT_PIXEL_2X2, GREEN, WHITE, 6, 12);
     menu_button->set_callback(on_menu_button_pressed);
 
-    back_button = new Button(BACK_X0, BACK_Y0, MENU_BUTTON_W, BUTTON_H, "BACK", DOT_PIXEL_2X2, BLACK, WHITE, 30, 13);
+    back_button = new Button(BACK_X0, BACK_Y0, MENU_BUTTON_W, BUTTON_H, "BACK", DOT_PIXEL_2X2, BLACK, WHITE, 30, 12);
     back_button->set_callback(on_back_button_pressed);
 
-    logout_button = new Button(LOGOUT_X0, LOGOUT_Y0, MENU_BUTTON_W, BUTTON_H, "LOGOUT", DOT_PIXEL_2X2, RED, WHITE, 24, 13);
+    logout_button = new Button(LOGOUT_X0, LOGOUT_Y0, MENU_BUTTON_W, BUTTON_H, "LOGOUT", DOT_PIXEL_2X2, RED, WHITE, 20, 12);
     logout_button->set_callback(on_logout_button_pressed);
 
-
     text_field = new TextField(BOX_X0, BOX_Y0, BOX_W, BOX_H);
-
     reset_display();
 }

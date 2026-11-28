@@ -20,10 +20,9 @@ extern "C" {
 #include "request.hpp"
 #include "sd_card_wrapper.hpp"
 
-// TODO: Define SD card filename, request chunk size, and set your student ID.
 #define SD_CARD_FILENAME "large_request_data_test.bin"
 #define REQUEST_CHUNK_SIZE 1024
-#define REQUEST_ID "YOUR_STUDENT_ID"
+#define REQUEST_ID "id_256780IAXD"
 
 mutex_t mutex;
 OCR_Inference inference;

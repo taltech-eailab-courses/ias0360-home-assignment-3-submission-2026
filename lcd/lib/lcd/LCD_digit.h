@@ -26,10 +26,12 @@
 
 #define CORE1_EXIT_FLAG 0xDEAD
 #define MULTICORE_RUN_INFERENCE_FLAG 123
+#define MULTICORE_RUN_DEMO_FLAG 124
 
+#define E2E_AUTOPLAY_MAGIC 0xE2EA7701u
+#define E2E_DONE_MAGIC     0xE2ED09E1u
 
-
-#define FIRST_FOUR_DIGIT_STUDENT_CODE "2514"
+#define FIRST_FOUR_DIGIT_STUDENT_CODE "2567"
 
 typedef struct{
 	uint8_t InputData[INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE]; // 784 uint8_t array
@@ -46,6 +48,8 @@ typedef struct{
 void TP_DrawDigitBoard(void);
 void TP_DrawSuccess(void);
 void TP_DrawPredictedResult(void);
+void TP_PopulateDemoDigits(const uint8_t demo_digits[DIGIT_INPUT_COUNT][INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE]);
+bool TP_HasUserTouchedSinceBoot(void);
 void Digit_Init(LCD_SCAN_DIR Lcd_ScanDir, DigitInference_t* _inference);
 
 #endif

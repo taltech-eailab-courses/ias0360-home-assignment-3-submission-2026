@@ -107,7 +107,7 @@ int main(void)
                 printf("\n");
             }
 
-            memcpy(test_image_input, inference.UserInputs[index].InputData, byte_size);
+            ml_model.set_input_image(inference.UserInputs[index].InputData);
 
             absolute_time_t inference_start = get_absolute_time();
 

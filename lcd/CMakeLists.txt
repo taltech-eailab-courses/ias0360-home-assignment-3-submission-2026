@@ -25,6 +25,7 @@ set(PICO_CYW43_ARCH lwip_sys_freertos CACHE STRING "" FORCE)
 
 pico_sdk_init()
 
+include_directories(${CMAKE_CURRENT_LIST_DIR})
 
 add_subdirectory(lib/config)
 add_subdirectory(lib/lcd)
@@ -72,6 +73,7 @@ add_executable(letter_recognition_test test/letter_recognition_test.cpp) # to te
 target_include_directories(digit_recognition
     PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/.
+    ${CMAKE_CURRENT_LIST_DIR}/src
 )
 target_include_directories(letter_recognition
     PRIVATE

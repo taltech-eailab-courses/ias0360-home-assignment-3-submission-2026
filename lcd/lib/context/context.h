@@ -3,7 +3,7 @@
 
 #define CONTEXT_SWITCHER_OFFSET 0x100u
 #define MNIST_APP_OFFSET 0x100u
-#define OCR_APP_OFFSET 0x140000u
+#define OCR_APP_OFFSET 0x80000u
 
 #ifdef __cplusplus
 extern "C" {

@@ -117,10 +117,20 @@ static bool TP_Read_TwiceADC(uint16_t *pXCh_Adc, uint16_t *pYCh_Adc)
     return false;
 }
 
+static bool TP_Is_Pressed(void)
+{
+    // GP17 is shared between XPT2046 TP_IRQ_PIN and SDIO CLK on this Waveshare shield.
+    // Reading Z1 touch pressure (command 0xB0) over SPI avoids false/blocked IRQ reads after SD init.
+    spi_set_baudrate(SPI_PORT, 3000000);
+    uint16_t z1 = TP_Read_ADC(0xB0);
+    spi_set_baudrate(SPI_PORT, 18000000);
+    return z1 > 100;
+}
+
 uint8_t TP_Scan(uint8_t chCoordType)
 {
-    //In X, Y coordinate measurement, IRQ is disabled and output is low
-    if (!DEV_Digital_Read(TP_IRQ_PIN))
+    // Read resistive touch pressure over SPI rather than TP_IRQ_PIN (shared with SDIO CLK GP17)
+    if (TP_Is_Pressed())
     { //Press the button to press
         //Read the physical coordinates
         if (chCoordType)

@@ -18,7 +18,12 @@
 
 static void post_err(void *arg, err_t err) {
     PostState *st = (PostState*)arg;
-    if (st) { st->result = err ? err : -1; st->complete = true; }
+    if (st) {
+        // lwIP has already freed the PCB when invoking err_fn; clear pointer to prevent double close.
+        st->pcb = nullptr;
+        st->result = err ? err : -1;
+        st->complete = true;
+    }
 }
 
 static err_t post_recv(void *arg, struct altcp_pcb *pcb, struct pbuf *p, err_t err) {
@@ -290,8 +295,6 @@ void HttpRequest::set_body_raw(const char* data, size_t len) {
     st_.body = body_.c_str();
     st_.body_len = body_.size();
     st_.ctype = "application/json";
-
-    printf("Body content: %.*s\n", (int)st_.body_len, st_.body);
 }
 
 void HttpRequest::set_body_binary(const uint8_t* data, size_t len) {
@@ -452,9 +455,14 @@ ResponseDataStr HttpRequest::post() {
         st_.resolved = true;
     }
 
+    absolute_time_t dns_deadline = make_timeout_time_ms(10000);
     while (!st_.resolved) {
+        if (absolute_time_diff_us(get_absolute_time(), dns_deadline) <= 0) {
+            printf("DNS resolution timeout (POST)\n");
+            return data;
+        }
         async_context_poll(this->ctx);
-        async_context_wait_for_work_ms(this->ctx, 50);
+        async_context_wait_for_work_ms(this->ctx, 20);
     }
 
     if (ip_addr_isany_val(st_.addr)) {
@@ -481,13 +489,28 @@ ResponseDataStr HttpRequest::post() {
         return data;
     }
 
+    absolute_time_t req_deadline = make_timeout_time_ms(15000);
     while (!st_.complete) {
+        if (absolute_time_diff_us(get_absolute_time(), req_deadline) <= 0) {
+            printf("HTTP POST timeout after 15000 ms\n");
+            if (st_.pcb) {
+                altcp_arg(st_.pcb, nullptr);
+                altcp_err(st_.pcb, nullptr);
+                altcp_recv(st_.pcb, nullptr);
+                altcp_abort(st_.pcb);
+                st_.pcb = nullptr;
+            }
+            return data;
+        }
         async_context_poll(this->ctx);
-        async_context_wait_for_work_ms(this->ctx, 100);
+        async_context_wait_for_work_ms(this->ctx, 20);
     }
 
-    // Strip headers
+    bool http_200 = false;
+    // Check status line and strip headers
     if (st_.resp && st_.resp->len > 0) {
+        http_200 = (strstr(st_.resp->body, "HTTP/1.1 200") != nullptr ||
+                    strstr(st_.resp->body, "HTTP/1.0 200") != nullptr);
         char* sep = strstr(st_.resp->body, "\r\n\r\n");
         if (sep) {
             size_t header_len = (size_t)(sep + 4 - st_.resp->body);
@@ -500,12 +523,15 @@ ResponseDataStr HttpRequest::post() {
         }
     }
     if (st_.pcb) {
+        altcp_arg(st_.pcb, nullptr);
+        altcp_err(st_.pcb, nullptr);
+        altcp_recv(st_.pcb, nullptr);
         altcp_close(st_.pcb);
         st_.pcb = nullptr;
     }
 
-    if (st_.result != 0) {
-        printf("Failed: result=%d\n", st_.result);
+    if (st_.result != 0 || !http_200) {
+        printf("Failed: result=%d http_200=%d\n", st_.result, http_200 ? 1 : 0);
         if (st_.resp && st_.resp->len) printf("Partial data:\n%.*s\n", (int)st_.resp->len, st_.resp->body);
         return data;
     }
