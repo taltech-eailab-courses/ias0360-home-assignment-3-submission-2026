@@ -33,3 +33,7 @@ ias0360-home-assignment-3-submission-2026/
 ```
 
 The submodule URLs use SSH (`git@github.com`), so ensure your SSH key is configured for your GitHub account before running the command.
+
+## Main part (student 253101IAPM)
+
+The main part of the assignment (the optimized HW2 gesture model on the Pico, with a live test of 52 gestures) is in `main_part/`. See `main_part/README.md` for how to build, flash and run it, and `main_part/report/` for the report. Part 2 (`imu/` application 1 and 2, context switching, chunked HTTP) was not done.

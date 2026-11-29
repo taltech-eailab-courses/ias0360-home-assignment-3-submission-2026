@@ -1,0 +1,198 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+
+\begin{document}
+
+\title{Real-Time IMU Gesture Recognition on a\\Raspberry Pi Pico: Deployment and Live Test}
+
+\author{\IEEEauthorblockN{Markkus Koddala}
+\IEEEauthorblockA{Student code 253101IAPM\\
+IAS0360 Machine Learning for Embedded Systems\\
+Tallinn University of Technology\\
+markkk@taltech.ee}}
+
+\maketitle
+
+\begin{abstract}
+This report covers the main part of Home Assignment~3. The optimised
+network from Home Assignment~2 (700 parameters, int8, TFLite Micro) runs on
+a Raspberry Pi Pico~W and classifies four gestures from the accelerometer of
+the Pico Eval Board in real time. I tested it with 52 live gestures, 13 per
+class. 38 were correct (73.1\,\%). Slope (13/13) and wing (12/13) were
+recognised well, negative (7/13) and ring (6/13) were not. Ring was the
+worst pattern: 7 of 13 rings were labelled slope.
+\end{abstract}
+
+\begin{IEEEkeywords}
+IMU, gesture recognition, TFLite Micro, Raspberry Pi Pico, quantisation
+\end{IEEEkeywords}
+
+\section{What was done}
+
+\subsection{Model and deployment}
+I took the model I optimised for memory in Home Assignment~2: two Conv2D
+and max-pooling blocks (8 and 16 filters), global average pooling and a
+softmax output, 700 parameters, trained on the Lab~2.2 gesture dataset
+(\emph{negative}, \emph{ring}, \emph{slope}, \emph{wing}; validation
+accuracy 0.97). It was converted to TensorFlow Lite with full-integer int8
+quantisation and uint8 input and output, as in Lab~2.4, turned into a C
+array and run with TFLite Micro on the Pico~W (RP2040, Cortex-M0+, 125~MHz).
+The model fits on the Pico without further optimisation, so no pruning or
+other extra method was needed (Table~\ref{tab:pico}).
+
+The firmware records 2.1~s of accelerometer data at a fixed 2000~Hz (4200
+samples per axis), rotates the axes into the orientation of the training
+data, applies two Butterworth low-pass filters, resamples to 128 samples,
+normalises, quantises and runs the network. The C++ preprocessing follows the
+Python steps of the training code, and in Home Assignment~2 it classified my
+20 stored recordings the same way as the PC (15/20).
+
+\begin{table}[h]
+\caption{Chosen model on the Pico W}
+\label{tab:pico}
+\centering
+\footnotesize
+\begin{tabular}{lr}
+\toprule
+Parameters / weights (int8)        & 700 / 0.68~KB \\
+Model file in flash                & 5520 B \\
+Tensor arena used (RAM)            & 5076 B \\
+Firmware total flash / RAM         & 146 KB / 61 KB \\
+Inference time per gesture         & 14.0 ms \\
+Preprocessing time per gesture     & 305.6 ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Live test}
+For the test I wrote a host script that works with the firmware. The
+script tells me which gesture to draw, then waits for Enter and triggers the
+Pico. The LED is blue for 1~s (get ready) and green for 2.1~s (draw the
+gesture). The Pico preprocesses the recording, runs the network and sends
+the predicted class and the class probabilities back over USB serial. The
+script writes expected class, predicted class, probabilities and timing to a
+CSV file after every trial. The order of the classes is random, with 13
+trials per class, 52 in total. Gestures are drawn with the board held
+upright, as for my own recordings in Home Assignment~2. There was no
+touchscreen input, because the display of my board does not respond.
+
+Before the test I practised, and I found that the ring is sensitive to
+how it is drawn. Using the shared training data I measured that 22 of 25
+training rings rotate in the same direction, and that they are small
+movements (standard deviation of the acceleration 0.05--0.17~g). My earlier
+rings all rotated the other way and were 2--3 times larger. I therefore
+changed the direction and drew smaller rings. The practice trials are not
+counted. The first, partial run (18 trials) is kept in a separate file and
+is not included below, the results come from the one complete run of 52
+trials.
+
+\section{Results}
+
+\begin{table}[h]
+\caption{Live test, 52 gestures: correct predictions per class}
+\label{tab:acc}
+\centering
+\footnotesize
+\begin{tabular}{lrrr}
+\toprule
+Gesture & Correct & Tries & Accuracy \\
+\midrule
+negative (still) & 7  & 13 & 53.8\,\% \\
+ring (O)         & 6  & 13 & 46.2\,\% \\
+slope (L)        & 13 & 13 & 100\,\% \\
+wing (W)         & 12 & 13 & 92.3\,\% \\
+\midrule
+Total            & 38 & 52 & 73.1\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\caption{Confusion matrix (rows: gesture drawn, columns: prediction)}
+\label{tab:conf}
+\centering
+\footnotesize
+\begin{tabular}{lrrrr}
+\toprule
+ & negative & ring & slope & wing \\
+\midrule
+negative & \textbf{7}  & 1 & 5 & 0 \\
+ring     & 0 & \textbf{6}  & 7 & 0 \\
+slope    & 0 & 0 & \textbf{13} & 0 \\
+wing     & 0 & 0 & 1 & \textbf{12} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Analysis}
+
+\textbf{Overall.} The model was correct for 38 of 52 gestures, 73.1\,\%. With
+only 52 trials the 95\,\% confidence interval is wide, about 60--83\,\%. The
+result is close to the 15/20 (75\,\%) from my stored recordings in
+Home Assignment~2, which is expected, since the same person, board and
+model are used. It is far below the 97\,\% validation accuracy on the shared
+dataset, so the shared data and my live gestures are not from the same
+distribution.
+
+\textbf{Worst pattern.} Ring is the worst predicted pattern, 6 of 13
+(46.2\,\%). Every ring error was labelled slope (7 times) and never negative
+or wing. In those errors the network still gave ring a probability of
+0.10--0.43, so the ring class is not ignored, but slope wins. The ring and
+the L gesture both consist of one large movement in one plane, and a small
+difference in direction or speed moves a ring across the decision boundary.
+Negative (stationary) is almost as bad with 7 of 13 correct, and five of
+the six errors were labelled slope. I did not measure why. A likely
+explanation is that holding the board in the hand is not as still as the
+stationary training recordings, so small hand movements and the tilt of the
+board look like a slow, small L. Slope and wing were recognised almost
+perfectly, so the model has learned these two shapes well for my way of
+drawing them.
+
+\textbf{Confidence.} The mean top probability was 0.82 for correct and 0.63
+for wrong predictions. None of the 14 errors had a top probability above
+0.9, so a rejection threshold of about 0.9 would remove all errors, but it
+would also reject many correct predictions, which I did not count. The
+output could be used to ask the user to repeat a gesture.
+
+\textbf{Learning effect.} The first 26 trials gave 17 correct and the last
+26 gave 21. This is a small difference (4 gestures), but it suggests that
+part of the error comes from my own gesture technique and that the accuracy
+depends on how well the user knows how the gestures should be drawn.
+
+\textbf{Cost on the device.} The network is small: 5.5~KB model, 5.1~KB
+arena, 14~ms per inference. A whole 2.1~s gesture takes 2.1~s to record and
+about 0.32~s to process (305.6~ms preprocessing, 14.0~ms inference), so
+preprocessing is 95\,\% of the processing time. The Cortex-M0+ has no
+floating-point unit and the two filters run over 4200 samples per axis in
+software floating point. Fixed-point filters or a simpler decimation filter
+would be the next optimisation, not a smaller network.
+
+\section{Issues and Discussion}
+
+The main limit is the training data, the same as in Home Assignment~2: 25
+recordings per class from one session do not cover how a different person,
+or the same person at another time, draws the gestures. The ring showed
+that direction and size matter, and I had to adapt the gesture to the data
+before the test. A better model needs recordings of several people, in
+both directions and at different speeds, with a person held out for
+testing. A class for ``hand holding the board'' with realistic small
+movements would help the negative class.
+
+The test also has limits. 13 trials per class is little, one trial is
+7.7 percentage points of a class. The gestures were drawn by me only and I
+knew the expected class, which can make the test easier than real use. The
+practice before the test changed how I drew the ring, and the result is
+for this way of drawing it. Finally, the model needs a fixed 2.1~s window
+that starts with the LED, so it cannot yet detect a gesture on its own. A
+sliding window with a trigger would be needed for a real product.
+
+The optional second part of the assignment (context switching between two
+applications and chunked HTTP requests) is not part of this report.
+
+\end{document}
