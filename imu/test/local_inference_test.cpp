@@ -28,6 +28,8 @@ static const uint8_t (*const test_gestures[CLASS_COUNT])[GESTURE_DATA_MAX_LEN] =
     gesture_data_preprocessed_3,
 };
 
+static const char* const class_labels[CLASS_COUNT] = CLASS_LABELS;
+
 Model ml_model;
 
 int main(void) 

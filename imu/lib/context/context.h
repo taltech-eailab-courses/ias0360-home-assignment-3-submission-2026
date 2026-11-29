@@ -1,9 +1,9 @@
 #ifndef CONTEXT_H
 #define CONTEXT_H
 
-#define CONTEXT_SWITCHER_OFFSET 0x100u
-#define MNIST_APP_OFFSET 0x100u
-#define OCR_APP_OFFSET 0x140000u
+// Flash offsets of the two images (must match ldscripts/*_memmap.ld)
+#define GESTURE_APP_OFFSET 0x0u
+#define LETTER_APP_OFFSET 0x100000u
 
 #ifdef __cplusplus
 extern "C" {

@@ -21,6 +21,7 @@ static Button* num_select_back_button; // Go back to the previous number selecti
 
 static uint8_t selected_number = 1;
 static bool is_menu_open = false;
+volatile bool logout_requested = false;
 static ScreenState screen_state = NUM_SELECT;
 static char ocr_text[EVENT_TEXT_MAX] = "";   // recognised word, empty while the request is in progress
 static char status_message[48] = "";   // shown on the selection screen, e.g. after a failed recording
@@ -195,8 +196,7 @@ void on_logout_button_pressed(void)
     GUI_DisString_EN(screen_center_x - (screen_center_x / 2), screen_center_y + 26, "Goodbye!", &Font20, WHITE, BLACK);
     sleep_ms(1000);
 
-    // push a flag to the fifo queue
-    // multicore_fifo_push_blocking(CORE1_EXIT_FLAG);
+    logout_requested = true;
 }
 
 void on_back_to_default_screen_pressed(void) {

@@ -18,12 +18,11 @@
 #include "lwip/altcp.h"
 #include "lwip/pbuf.h"
 
-// TODO: Replace with your own host and URL request.
-const char HOST[] = "<HOST>";
-const char URL_REQUEST[] = "<YOUR_URL_REQUEST>";
+const char HOST[] = "taltech-mles-app.ngrok.io";
+const char URL_REQUEST[] = "/api/v1/air_writing";
 const int PORT = 80;
 
-// TODO: Replace with your own WiFi credentials.
+// Replace with your own WiFi credentials or pass -DAW_WIFI_SSID=... -DAW_WIFI_PASSWORD=... to CMake.
 const char WIFI_SSID[] = "<YOUR_WIFI_SSID>";
 const char WIFI_PASSWORD[] = "<YOUR_WIFI_PASSWORD>";
 const char TEST_DATA[] = 

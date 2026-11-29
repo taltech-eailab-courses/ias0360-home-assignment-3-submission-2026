@@ -88,8 +88,8 @@ foreach(var AW_SERVER_PORT AW_UPLOAD_RESAMPLE_POINTS AW_LPF_CUTOFF_HZ)
 endforeach()
 
 
-add_executable(gesture_recognition gesture_recognition.cpp) # to test hand written digit recognition with static test data.
-add_executable(letter_recognition letter_recognition.cpp) # to test hand written letter recognition with static test data.
+add_executable(gesture_recognition gesture_recognition.cpp) # sub-application 1: gesture password
+add_executable(letter_recognition letter_recognition.cpp) # sub-application 2: air-writing OCR
 
 add_executable(tensor_arena_test test/arena_size_test.cpp) # to check arena size for a given model.
 add_executable(local_inference_test test/local_inference_test.cpp) # to test hand written digit recognition with static test data.
@@ -167,20 +167,16 @@ pico_set_linker_script(letter_recognition ${CMAKE_CURRENT_SOURCE_DIR}/ldscripts/
 
 target_link_libraries(
     gesture_recognition
-    lcd 
-    font 
     config
     model
     context
     pico_stdlib
-    hardware_spi 
-    hardware_pwm 
     pico_multicore 
-    hardware_adc
+    hardware_pio
+    hardware_i2c
+    icm20948
+    data_preprocessor
     pico-tflmicro
-    pico_cyw43_arch_lwip_threadsafe_background
-    pico_lwip_mbedtls
-    pico_mbedtls
 )
 target_link_libraries(
     letter_recognition 
@@ -320,6 +316,7 @@ set_property(TARGET gesture_recognition_test APPEND_STRING PROPERTY LINK_FLAGS
     "-Wl,--print-memory-usage"
 )
 
+pico_generate_pio_header(gesture_recognition ${CMAKE_CURRENT_LIST_DIR}/src/ws2812.pio)
 pico_enable_stdio_usb(gesture_recognition 1)
 pico_enable_stdio_uart(gesture_recognition 0)
 
@@ -342,11 +339,13 @@ pico_enable_stdio_uart(gesture_recognition_test 0)
 foreach(var AW_SERVER_HOST AW_API_TOKEN AW_WIFI_SSID AW_WIFI_PASSWORD)
     if(NOT "${${var}}" STREQUAL "")
         target_compile_definitions(letter_recognition_test PRIVATE ${var}="${${var}}")
+        target_compile_definitions(letter_recognition PRIVATE ${var}="${${var}}")
     endif()
 endforeach()
 foreach(var AW_SERVER_PORT AW_UPLOAD_RESAMPLE_POINTS AW_LPF_CUTOFF_HZ)
     if(NOT "${${var}}" STREQUAL "")
         target_compile_definitions(letter_recognition_test PRIVATE ${var}=${${var}})
+        target_compile_definitions(letter_recognition PRIVATE ${var}=${${var}})
         target_compile_definitions(position_estimator PUBLIC ${var}=${${var}})
     endif()
 endforeach()
@@ -358,7 +357,9 @@ pico_enable_stdio_uart(letter_recognition_test 0)
 # create map/bin/hex/uf2 file etc.
 pico_add_extra_outputs(gesture_recognition)
 
-pico_add_extra_outputs(letter_recognition)
+# flashed as a .bin at LETTER_APP_OFFSET, so no uf2
+pico_add_bin_output(letter_recognition)
+pico_add_dis_output(letter_recognition)
 
 pico_add_extra_outputs(tensor_arena_test)
 

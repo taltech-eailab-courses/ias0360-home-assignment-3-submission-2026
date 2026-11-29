@@ -5,7 +5,7 @@
 
 #include "model.h"
 #include "model_settings.h"
-// TODO: Import your model data
+#include "gesture_model_data.h"
 
 
 
@@ -51,8 +51,14 @@ int Model::setup()
     return 0;
   }
 
-  // TODO: 7. Add operations according to your model.
-  static tflite::MicroMutableOpResolver<> micro_op_resolver;
+  // Ops used by the SqueezeNet-style model from HA2
+  static tflite::MicroMutableOpResolver<6> micro_op_resolver;
+  micro_op_resolver.AddQuantize();
+  micro_op_resolver.AddConv2D();
+  micro_op_resolver.AddMaxPool2D();
+  micro_op_resolver.AddConcatenation();
+  micro_op_resolver.AddMean();
+  micro_op_resolver.AddSoftmax();
   
   static uint8_t tensor_arena[arena_size];
   // Build an interpreter to run the model with.
@@ -61,7 +67,10 @@ int Model::setup()
       model, micro_op_resolver, tensor_arena, arena_size);
   interpreter = &static_interpreter;
 
-  // TODO: Allocate tensor
+  if (interpreter->AllocateTensors() != kTfLiteOk) {
+    TF_LITE_REPORT_ERROR(error_reporter, "AllocateTensors() failed");
+    return 0;
+  }
 
   // Get information about the memory area to use for the model's input.
   input = interpreter->input(0);
@@ -93,13 +102,20 @@ const TfLiteTensor* Model::output_tensor() {
 int Model::predict()
 {
   printf("Invocation started\n");
-  // TODO: Run invoke inference, if error, return -1
+  if (interpreter->Invoke() != kTfLiteOk) {
+    TF_LITE_REPORT_ERROR(error_reporter, "Invoke failed");
+    return -1;
+  }
 
   printf("Invocation finished\n");
 
   TfLiteTensor* output = interpreter->output(0);
 
-  int result = -1;
-  // TODO: Return an index of the output neuron, which has maximum probability.
+  int result = 0;
+  for (int i = 1; i < CLASS_COUNT; i++) {
+    if (output->data.uint8[i] > output->data.uint8[result]) {
+      result = i;
+    }
+  }
   return result;
 }

@@ -7,13 +7,13 @@
 #include "preprocessing_settings.hpp"
 
 
-// TODO: Turns a raw IMU recording into a format that matches the input of the quantized model.
+// Turns a raw IMU recording into a format that matches the input of the quantized model.
 //
 // Buffers are (ax, ay, az) interleaved: sample t, axis a is at t * kNumAxes + a.
 // `length` always counts samples per axis (time steps), not values.
 //
 // The individual stages can be called separately; preprocess() runs them as:
-//   1. Normalize        raw counts -> g -> (g - mean) / std       (float)
+//   1. Normalize        axis map -> raw counts -> g -> (g - mean) / std  (float)
 //   2. PadWithTailMode  length < kInputWindowLength -> pad with per-axis mode
 //                       of the last kPaddingModeWindow samples
 //   3. CutTrailing      length > kInputWindowLength -> drop the last samples

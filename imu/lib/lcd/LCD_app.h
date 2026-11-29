@@ -157,6 +157,8 @@ typedef enum {
 } ScreenState;
 
 
+extern volatile bool logout_requested;   // set by the LOGOUT button
+
 void APP_Init(LCD_SCAN_DIR lcd_scan_dir, OCR_Inference* _inference);
 void APP_ShowCapturePrompt(uint8_t index, uint8_t count, const char* line);   // core 0, only while core 1 is idle
 void APP_Poll(void);   // drains the event queue and redraws; call in the UI loop together with TP_DrawBoard()

@@ -25,6 +25,7 @@ static_assert(GESTURE_DATA_MAX_LEN == kTargetLength, "Model input length must ma
 const uint WS2812_PIN = 4;
 // Data collection duration of one gesture.
 const uint32_t MAX_DATA_COLLECTION_TIME_US = 2 * 1000 * 1000; // 2 seconds
+const uint32_t SAMPLE_PERIOD_US = 500; // 2 kHz, same as the training data
 
 typedef struct __attribute__((packed))
 {
@@ -206,9 +207,14 @@ int main(void)
 
         dropped_samples = 0;
         uint64_t start_time = time_us_64();
+        uint64_t next_sample = start_time;
 
         // Sample the IMU data for the duration of MAX_DATA_COLLECTION_TIME_US
-        while (time_us_64() < start_time + MAX_DATA_COLLECTION_TIME_US) {
+        while (next_sample < start_time + MAX_DATA_COLLECTION_TIME_US) {
+            while (time_us_64() < next_sample) {
+                tight_loop_contents();
+            }
+            next_sample += SAMPLE_PERIOD_US;
             imuDataAccGyrGet(&stGyroRawData, &stAccelRawData);
 
             imu_sample_t s = {};
