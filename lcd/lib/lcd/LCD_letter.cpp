@@ -22,6 +22,14 @@ static int s_last_x = -1;
 static int s_last_y = -1;
 static uint32_t s_last_touch_ms = 0;
 
+static char s_prog_label[56] = "";
+static int s_prog_pct = 0;
+static int s_prog_total_pkts = 0;
+static bool s_prog_anim = false;
+static uint32_t s_prog_frame = 0;
+static uint32_t s_prog_last_ms = 0;
+static bool s_prog_frame_drawn = false;
+
 TP_DEV sTP_DEV;
 TP_DRAW sTP_Draw;
 
@@ -71,12 +79,127 @@ static void preprocess_letter_canvas(const TextField& field, uint8_t* out_180x60
     }
 }
 
+static void render_progress_bar_track(int percent, int total_packets, bool animated, uint32_t frame)
+{
+    const int bar_x0 = BOX_X0 + 6;
+    const int bar_y0 = 244;
+    const int bar_w  = BOX_W - 12; // 368 px
+    const int bar_x1 = bar_x0 + bar_w;
+    const int bar_y1 = 258;
+
+    int clamped = (percent < 0) ? 0 : (percent > 100 ? 100 : percent);
+    int fill_w = (bar_w * clamped) / 100;
+    COLOR fill_col = (percent < 0) ? RED : (clamped >= 100 ? GREEN : BLUE);
+
+    if (fill_w > 0) {
+        LCD_SetArealColor(bar_x0, bar_y0, bar_x0 + fill_w, bar_y1, fill_col);
+    }
+    if (fill_w < bar_w) {
+        LCD_SetArealColor(bar_x0 + fill_w, bar_y0, bar_x1, bar_y1, WHITE);
+    }
+
+    if (animated && percent >= 0 && clamped < 100) {
+        const int pulse_w = 32;
+        int travel = bar_w - pulse_w;
+        int offset = static_cast<int>((frame * 24u) % static_cast<uint32_t>(travel + 1));
+        int px0 = bar_x0 + offset;
+        int px1 = px0 + pulse_w;
+        int fill_end = bar_x0 + fill_w;
+
+        // Bright cyan packet pulse gliding across filled/pending track
+        if (px0 < fill_end) {
+            int seg_end = (px1 < fill_end) ? px1 : fill_end;
+            LCD_SetArealColor(px0, bar_y0 + 1, seg_end, bar_y1 - 1, CYAN);
+        }
+        if (px1 > fill_end) {
+            int seg_start = (px0 > fill_end) ? px0 : fill_end;
+            LCD_SetArealColor(seg_start, bar_y0 + 2, px1, bar_y1 - 2, GBLUE);
+        }
+    }
+
+    // Subtle vertical packet slot dividers so chunked transfers are visibly segmented
+    if (total_packets > 1 && total_packets <= 48) {
+        for (int i = 1; i < total_packets; i++) {
+            int tx = bar_x0 + (i * bar_w) / total_packets;
+            COLOR tick_col = (tx < bar_x0 + fill_w) ? WHITE : GRAY;
+            LCD_SetArealColor(tx, bar_y0, tx + 1, bar_y1, tick_col);
+        }
+    }
+}
+
+void TP_ClearOcrStatus(void)
+{
+    DEV_Digital_Write(SD_CS_PIN, 1);
+    DEV_Digital_Write(TP_CS_PIN, 1);
+    LCD_SetArealColor(BOX_X0, 223, BOX_X0 + BOX_W, 266, WHITE);
+    s_prog_anim = false;
+    s_prog_frame_drawn = false;
+}
+
+void TP_ShowOcrProgress(const char* label, int percent, int packet_idx, int total_packets, bool animated_wait)
+{
+    (void)packet_idx;
+    if (text_field == NULL) return;
+    DEV_Digital_Write(SD_CS_PIN, 1);
+    DEV_Digital_Write(TP_CS_PIN, 1);
+
+    snprintf(s_prog_label, sizeof(s_prog_label), "%.43s", label ? label : "");
+    s_prog_pct = percent;
+    s_prog_total_pkts = total_packets;
+    s_prog_anim = animated_wait;
+    s_prog_last_ms = to_ms_since_boot(get_absolute_time());
+
+    // Clear text header line
+    LCD_SetArealColor(BOX_X0, 223, BOX_X0 + BOX_W, 241, WHITE);
+
+    COLOR txt_col = (percent < 0) ? RED : (percent >= 100 ? GREEN : BLUE);
+    GUI_DisString_EN(BOX_X0 + 4, 226, s_prog_label, &Font12, WHITE, txt_col);
+
+    int clamped = (percent < 0) ? 0 : (percent > 100 ? 100 : percent);
+    char pct_buf[8];
+    snprintf(pct_buf, sizeof(pct_buf), "%3d%%", clamped);
+    GUI_DisString_EN(BOX_X0 + BOX_W - 34, 226, pct_buf, &Font12, WHITE, BLACK);
+
+    if (!s_prog_frame_drawn) {
+        LCD_SetArealColor(BOX_X0, 241, BOX_X0 + BOX_W, 265, WHITE);
+        GUI_DrawRectangle(BOX_X0 + 4, 242, BOX_X0 + BOX_W - 4, 260,
+                          BLACK, DRAW_EMPTY, DOT_PIXEL_1X1);
+        s_prog_frame_drawn = true;
+    }
+
+    render_progress_bar_track(percent, total_packets, animated_wait, s_prog_frame);
+}
+
+void TP_TickOcrProgressAnim(void)
+{
+    if (!s_prog_anim || text_field == NULL) return;
+    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    if (now_ms - s_prog_last_ms < 105) return;
+
+    s_prog_last_ms = now_ms;
+    s_prog_frame++;
+
+    DEV_Digital_Write(SD_CS_PIN, 1);
+    DEV_Digital_Write(TP_CS_PIN, 1);
+
+    static const char* kDots[4] = {"   ", ".  ", ".. ", "..."};
+    size_t len = strlen(s_prog_label);
+    int dot_x = BOX_X0 + 4 + static_cast<int>(len) * static_cast<int>(Font12.Width);
+    if (dot_x + 24 < BOX_X0 + BOX_W - 36) {
+        GUI_DisString_EN(dot_x, 226, kDots[s_prog_frame & 3u], &Font12, WHITE, BLUE);
+    }
+
+    render_progress_bar_track(s_prog_pct, s_prog_total_pkts, true, s_prog_frame);
+}
+
 void draw_ocr_prediction(void)
 {
     if (inference != NULL && inference->response != NULL) {
+        s_prog_anim = false;
+        s_prog_frame_drawn = false;
         int result_y0 = text_field->get_y() + BOX_H + 4;
-        LCD_SetArealColor(text_field->get_x(), result_y0,
-                          text_field->get_x() + BOX_W, result_y0 + 34, WHITE);
+        LCD_SetArealColor(text_field->get_x(), 223,
+                          text_field->get_x() + BOX_W, 266, WHITE);
         GUI_DrawRectangle(text_field->get_x(), result_y0,
                           text_field->get_x() + BOX_W, result_y0 + 34,
                           GREEN, DRAW_EMPTY, DOT_PIXEL_2X2);
@@ -93,10 +216,14 @@ void draw_ocr_prediction(void)
 void on_send_button_pressed(void)
 {
     if (prevent_interaction()) return;
+    TP_ShowOcrProgress("1/4 Compress 360x120->180x60 (10.8KB)", 10, 0, 0, false);
     preprocess_letter_canvas(*text_field, inference->data);
+    TP_ShowOcrProgress("1/4 Compressed 10,800B -> SD next", 18, 0, 0, false);
     printf("Letter canvas preprocessed to %dx%d (%d bytes). Starting SD + chunked HTTP.\r\n",
            RESULT_W, RESULT_H, DATA_SIZE);
 
+    // Park Core 1 out of SPI before waking Core 0 for SD + animated HTTP transfer
+    inference->state = PROCESSING;
     multicore_fifo_push_blocking(OCR_MULTICORE_RUN_INFERENCE_FLAG);
 }
 
@@ -117,6 +244,8 @@ void reset_user_input(void)
 
 void reset_display(void)
 {
+    s_prog_anim = false;
+    s_prog_frame_drawn = false;
     LCD_Clear(LCD_BACKGROUND);
     TP_DrawHeader();
     menu_button->draw();

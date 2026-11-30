@@ -462,6 +462,7 @@ ResponseDataStr HttpRequest::post() {
             return data;
         }
         async_context_poll(this->ctx);
+        if (wait_cb_) wait_cb_(wait_cb_user_);
         async_context_wait_for_work_ms(this->ctx, 20);
     }
 
@@ -503,6 +504,7 @@ ResponseDataStr HttpRequest::post() {
             return data;
         }
         async_context_poll(this->ctx);
+        if (wait_cb_) wait_cb_(wait_cb_user_);
         async_context_wait_for_work_ms(this->ctx, 20);
     }
 

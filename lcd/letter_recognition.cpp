@@ -240,11 +240,17 @@ static void set_lcd_prediction_text(const char* text)
     }
 }
 
+static void http_wait_anim_cb(void* /*user*/)
+{
+    TP_TickOcrProgressAnim();
+}
+
 static int read_sd_and_post_chunked(SD_CardWrapper &sd_card,
                                     HttpRequest *request,
                                     size_t chunk_size,
                                     uint32_t sleep_time_ms,
-                                    ChunkedTransferMetrics *metrics_out)
+                                    ChunkedTransferMetrics *metrics_out,
+                                    bool show_ui = true)
 {
     size_t file_size = sd_card.getFileSize(SD_CARD_FILENAME);
     if (file_size != DATA_SIZE) return -1;
@@ -262,6 +268,12 @@ static int read_sd_and_post_chunked(SD_CardWrapper &sd_card,
     char final_text[64] = "";
     absolute_time_t req_start = get_absolute_time();
 
+    if (show_ui) {
+        request->set_wait_callback(http_wait_anim_cb, nullptr);
+    } else {
+        request->set_wait_callback(nullptr, nullptr);
+    }
+
     size_t offset = 0;
     for (size_t packet_idx = 0; packet_idx < total_packets; packet_idx++) {
         size_t remaining = file_size - offset;
@@ -273,6 +285,21 @@ static int read_sd_and_post_chunked(SD_CardWrapper &sd_card,
             continue;
         }
 
+        if (show_ui) {
+            char msg[56];
+            int pct = 28 + static_cast<int>((packet_idx * 62u) / total_packets);
+            if (packet_idx + 1 == total_packets) {
+                snprintf(msg, sizeof(msg), "4/4 POST pkt %zu/%zu -> wait OCR",
+                         packet_idx + 1, total_packets);
+                pct = 90;
+            } else {
+                snprintf(msg, sizeof(msg), "3/4 POST pkt %zu/%zu (%zuB) -> server",
+                         packet_idx + 1, total_packets, chunk_elems);
+            }
+            TP_ShowOcrProgress(msg, pct, static_cast<int>(packet_idx + 1),
+                               static_cast<int>(total_packets), true);
+        }
+
         format_chunk_json(chunk_buf, chunk_elems, offset, file_size, req_id, packet_idx, total_packets, json_body);
 
         request->reinitialize();
@@ -281,11 +308,26 @@ static int read_sd_and_post_chunked(SD_CardWrapper &sd_card,
         ResponseDataStr resp = request->post();
         if (!resp.status_ok) {
             failed_packets++;
+            if (show_ui) {
+                char err_msg[56];
+                snprintf(err_msg, sizeof(err_msg), "HTTP error on pkt %zu/%zu",
+                         packet_idx + 1, total_packets);
+                TP_ShowOcrProgress(err_msg, -1, static_cast<int>(packet_idx + 1),
+                                   static_cast<int>(total_packets), false);
+            }
         } else {
             if (packet_idx == total_packets - 1 && resp.y != NULL) {
                 snprintf(final_text, sizeof(final_text), "%s", resp.y);
             }
             printf("Packet %zu/%zu OK -> %s\n", packet_idx + 1, total_packets, resp.y ? resp.y : "");
+            if (show_ui && packet_idx + 1 < total_packets) {
+                int pct_done = 28 + static_cast<int>(((packet_idx + 1) * 62u) / total_packets);
+                char ok_msg[56];
+                snprintf(ok_msg, sizeof(ok_msg), "3/4 Ack pkt %zu/%zu OK",
+                         packet_idx + 1, total_packets);
+                TP_ShowOcrProgress(ok_msg, pct_done, static_cast<int>(packet_idx + 1),
+                                   static_cast<int>(total_packets), true);
+            }
         }
 
         if (resp.y != NULL) {
@@ -299,6 +341,8 @@ static int read_sd_and_post_chunked(SD_CardWrapper &sd_card,
         }
     }
 
+    request->set_wait_callback(nullptr, nullptr);
+
     double total_req_ms = absolute_time_diff_us(req_start, get_absolute_time()) / 1000.0;
     if (metrics_out != nullptr) {
         metrics_out->chunk_size = chunk_size;
@@ -311,6 +355,12 @@ static int read_sd_and_post_chunked(SD_CardWrapper &sd_card,
     }
 
     if (failed_packets == 0 && final_text[0] != '\0') {
+        if (show_ui) {
+            TP_ShowOcrProgress("4/4 OCR response received!", 100,
+                               static_cast<int>(total_packets),
+                               static_cast<int>(total_packets), false);
+            sleep_ms(180);
+        }
         set_lcd_prediction_text(final_text);
         return 0;
     }
@@ -335,12 +385,23 @@ static bool try_usb_bridge_chunked_ocr(SD_CardWrapper &sd_card, size_t chunk_siz
         size_t rem = file_size - offset;
         size_t elems = (rem > chunk_size) ? chunk_size : rem;
         if (!sd_card.readChunkedFile(SD_CARD_FILENAME, chunk_buf, elems, offset)) return false;
+
+        char msg[56];
+        int pct = 28 + static_cast<int>((p * 62u) / total_packets);
+        if (p + 1 == total_packets) {
+            snprintf(msg, sizeof(msg), "4/4 POST pkt %zu/%zu -> wait OCR", p + 1, total_packets);
+            pct = 90;
+        } else {
+            snprintf(msg, sizeof(msg), "3/4 POST pkt %zu/%zu (%zuB) -> server", p + 1, total_packets, elems);
+        }
+        TP_ShowOcrProgress(msg, pct, static_cast<int>(p + 1), static_cast<int>(total_packets), true);
+
         format_chunk_json(chunk_buf, elems, offset, file_size, req_id, p, total_packets, json_body);
         printf("BRIDGE_PKT,%zu,%zu,%s\n", p, total_packets, json_body.c_str());
         stdio_flush();
         offset += elems;
 
-        // Flow-controlled per-packet ACK (800 ms on pkt 0 detects standalone battery mode quickly!)
+        // Flow-controlled per-packet ACK (1200 ms on pkt 0 detects standalone battery mode quickly!)
         uint32_t wait_ms = (p == 0) ? 1200 : 8000;
         absolute_time_t pkt_dl = make_timeout_time_ms(wait_ms);
         char ack_buf[128];
@@ -348,7 +409,10 @@ static bool try_usb_bridge_chunked_ocr(SD_CardWrapper &sd_card, size_t chunk_siz
         bool got_ack = false;
         while (absolute_time_diff_us(get_absolute_time(), pkt_dl) > 0) {
             int c = getchar_timeout_us(5000);
-            if (c == PICO_ERROR_TIMEOUT) continue;
+            if (c == PICO_ERROR_TIMEOUT) {
+                TP_TickOcrProgressAnim();
+                continue;
+            }
             if (c == '\n' || c == '\r') {
                 if (ack_len > 0) {
                     ack_buf[ack_len] = '\0';
@@ -358,6 +422,10 @@ static bool try_usb_bridge_chunked_ocr(SD_CardWrapper &sd_card, size_t chunk_siz
                     }
                     if (strncmp(ack_buf, "BRIDGE_RESP,", 12) == 0) {
                         snprintf(out_text, out_sz, "%s", ack_buf + 12);
+                        TP_ShowOcrProgress("4/4 OCR response received!", 100,
+                                           static_cast<int>(total_packets),
+                                           static_cast<int>(total_packets), false);
+                        sleep_ms(180);
                         return true;
                     }
                     ack_len = 0;
@@ -369,19 +437,37 @@ static bool try_usb_bridge_chunked_ocr(SD_CardWrapper &sd_card, size_t chunk_siz
         if (!got_ack) {
             return false; // No USB host bridge listening (e.g. standalone battery mode)
         }
+        if (p + 1 < total_packets) {
+            int pct_done = 28 + static_cast<int>(((p + 1) * 62u) / total_packets);
+            char ok_msg[56];
+            snprintf(ok_msg, sizeof(ok_msg), "3/4 Ack pkt %zu/%zu OK", p + 1, total_packets);
+            TP_ShowOcrProgress(ok_msg, pct_done, static_cast<int>(p + 1),
+                               static_cast<int>(total_packets), true);
+        }
     }
+
+    TP_ShowOcrProgress("4/4 Waiting server OCR response", 94,
+                       static_cast<int>(total_packets),
+                       static_cast<int>(total_packets), true);
 
     char line[128];
     int len = 0;
     absolute_time_t deadline = make_timeout_time_ms(6000);
     while (absolute_time_diff_us(get_absolute_time(), deadline) > 0) {
         int c = getchar_timeout_us(5000);
-        if (c == PICO_ERROR_TIMEOUT) continue;
+        if (c == PICO_ERROR_TIMEOUT) {
+            TP_TickOcrProgressAnim();
+            continue;
+        }
         if (c == '\n' || c == '\r') {
             if (len > 0) {
                 line[len] = '\0';
                 if (strncmp(line, "BRIDGE_RESP,", 12) == 0) {
                     snprintf(out_text, out_sz, "%s", line + 12);
+                    TP_ShowOcrProgress("4/4 OCR response received!", 100,
+                                       static_cast<int>(total_packets),
+                                       static_cast<int>(total_packets), false);
+                    sleep_ms(180);
                     return true;
                 }
                 len = 0;
@@ -442,10 +528,14 @@ static void run_visual_demo_ocr_and_logout(SD_CardWrapper* sd_card, HttpRequest*
 
     printf("DEMO_OCR_START,wifi_up=%d\n", g_wifi_connected ? 1 : 0);
     TP_RenderOcrSampleOnBox(TEST_OCR_REQUEST);
-    sleep_ms(500);
+    TP_ShowOcrProgress("1/4 Compress 360x120->180x60 (10.8KB)", 14, 0, 0, false);
+    sleep_ms(320);
 
+    TP_ShowOcrProgress("2/4 Buffering 10,800B -> microSD", 22, 0, 0, true);
     char shown_text[64] = "SD OK (Offline)";
     if (write_data_to_sd_card(*sd_card, const_cast<uint8_t*>(TEST_OCR_REQUEST)) == 0) {
+        TP_ShowOcrProgress("2/4 microSD buffered (10,800B OK)", 26, 0, 0, false);
+        sleep_ms(180);
         if (g_wifi_connected) {
             if (read_data_from_sd_card_and_post_request(*sd_card, request) == 0 && inference.response != NULL) {
                 snprintf(shown_text, sizeof(shown_text), "%s", inference.response);
@@ -525,7 +615,7 @@ static void run_http_benchmark(SD_CardWrapper &sd_card, HttpRequest *request, in
                     continue;
                 }
                 ChunkedTransferMetrics m = {};
-                read_sd_and_post_chunked(sd_card, request, cs, slp, &m);
+                read_sd_and_post_chunked(sd_card, request, cs, slp, &m, false);
                 printf("HTTP_CSV,%d,%zu,%lu,%zu,%.2f,%.2f,%zu,%d,%s\n",
                        t, cs, (unsigned long)slp, m.total_packets,
                        sd_write_ms, m.total_request_ms, m.failed_packets,
@@ -639,7 +729,7 @@ int main(void)
 
     LCD_SCAN_DIR lcd_scan_dir = U2D_R2L;
     Letter_Init(lcd_scan_dir, &inference);
-    GUI_DisString_EN(90, 232, "Connecting Wi-Fi...", &Font16, WHITE, BLUE);
+    TP_ShowOcrProgress("Connecting 2.4 GHz Wi-Fi...", 25, 0, 0, true);
 
     connect_wifi_with_fallback(sd_card);
 
@@ -694,11 +784,15 @@ int main(void)
         mutex_enter_blocking(&mutex);
         inference.state = PROCESSING;
 
+        TP_ShowOcrProgress("2/4 Buffering 10,800B -> microSD", 22, 0, 0, true);
         if (write_data_to_sd_card(*sd_card, inference.data) != 0) {
+            TP_ShowOcrProgress("SD card write failed!", -1, 0, 0, false);
             inference.state = DEFAULT;
             mutex_exit(&mutex);
             continue;
         }
+        TP_ShowOcrProgress("2/4 microSD buffered (10,800B OK)", 26, 0, 0, false);
+        sleep_ms(140);
 
         if (!g_wifi_connected && !connect_wifi_with_fallback(sd_card)) {
             char bridged[64] = "";
@@ -712,7 +806,9 @@ int main(void)
             continue;
         }
 
-        read_data_from_sd_card_and_post_request(*sd_card, &request);
+        if (read_data_from_sd_card_and_post_request(*sd_card, &request) != 0) {
+            set_lcd_prediction_text("HTTP error (retry SEND)");
+        }
         inference.state = DEFAULT;
         mutex_exit(&mutex);
     }

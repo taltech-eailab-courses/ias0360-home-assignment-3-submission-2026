@@ -65,6 +65,9 @@ typedef struct {
 
 void Letter_Init(LCD_SCAN_DIR lcd_scan_dir, OCR_Inference* _inference);
 void TP_RenderOcrSampleOnBox(const uint8_t* img180x60);
+void TP_ShowOcrProgress(const char* label, int percent, int packet_idx, int total_packets, bool animated_wait);
+void TP_TickOcrProgressAnim(void);
+void TP_ClearOcrStatus(void);
 
 
 #endif

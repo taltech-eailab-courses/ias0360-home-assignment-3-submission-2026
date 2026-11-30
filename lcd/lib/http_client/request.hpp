@@ -86,7 +86,13 @@ public:
     void set_dummy_imu_data();
     void reinitialize();
 
+    typedef void (*WaitTickCb)(void* user_data);
+
     std::string get_body() const;
+    void set_wait_callback(WaitTickCb cb, void* user_data = nullptr) {
+        wait_cb_ = cb;
+        wait_cb_user_ = user_data;
+    }
 
     ResponseDataStr post();
     ResponseDataStr get();
@@ -104,6 +110,8 @@ private:
     PostState   st_{};     // persistent state
 
     async_context_t* ctx = nullptr;
+    WaitTickCb wait_cb_ = nullptr;
+    void* wait_cb_user_ = nullptr;
 
     void parse_response_data(const char *json, size_t len, ResponseDataStr *out);
 };
