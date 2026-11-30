@@ -1,5 +1,9 @@
-
-.tmp/
-.DS_Store
 build/
-build_*/
+.cache/
+__pycache__/
+*.py[cod]
+
+# IEEE paper
+report/
+
+.DS_Store

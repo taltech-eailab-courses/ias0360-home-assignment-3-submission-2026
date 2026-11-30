@@ -1,0 +1,29 @@
+% Table II: Real-Time Per-Class Evaluation on RP2040 Touch Screen
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{0.96}
+\caption{Real-time per-class inference results on RP2040 ($n = 51$)}
+\label{tab:realtime_per_class}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{Digit} & \textbf{Correct} & \textbf{Acc. (\%)} & \textbf{Lat. (ms)} & \textbf{Margin*} & \textbf{Confused as} \\
+\midrule
+0 & 6/6 & 100.0 & 14.29 & +1.28 & - \\
+\textbf{1} & \textbf{1/5} & \textbf{20.0} & 14.20 & \textbf{-0.53} & \textbf{7 (4x)} \\
+2 & 5/5 & 100.0 & 14.19 & +0.75 & - \\
+3 & 4/5 & 80.0 & 14.20 & +0.24 & 2 (1x) \\
+4 & 4/5 & 80.0 & 14.15 & +0.57 & 8 (1x) \\
+5 & 5/5 & 100.0 & 14.22 & +1.06 & - \\
+6 & 4/5 & 80.0 & 14.34 & +0.22 & 8 (1x) \\
+7 & 5/5 & 100.0 & 14.06 & +0.29 & - \\
+8 & 5/5 & 100.0 & 14.19 & +0.95 & - \\
+9 & 4/5 & 80.0 & 14.18 & +0.04 & 7 (1x) \\
+\midrule
+\textbf{All (0-9)} & \textbf{43/51} & \textbf{84.3} & 14.20 & +0.50 & 8 errors \\
+\bottomrule
+\noalign{\vskip 2pt}
+\multicolumn{6}{@{}l@{}}{\tiny *Mean signed dequantized logit margin $s_{\text{true}} - \max_{j \neq \text{true}} s_j$ (positive: true class leads).} \\
+\end{tabular}
+\end{table}

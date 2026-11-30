@@ -1,0 +1,36 @@
+% Table I: Deployed TFLite Micro Model and RP2040 Resource Summary
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.02}
+\caption{Deployed INT8 model specification and RP2040 footprint}
+\label{tab:model_memory}
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter / metric} & \textbf{Measured value} \\
+\midrule
+Network topology & Conv(1$\to$4), Pool, Conv(4$\to$8), Pool, \\
+                 & Dense(200$\to$16), Dense(16$\to$10) \\
+Parameters (50\% L1 pruned) & 3,722 total (1,880 non-zero) \\
+TFLM operators (6) & Reshape, DepthwiseConv2D, MaxPool2D, \\
+                   & Conv2D, Transpose, FullyConnected \\
+Input tensor (INT8) & $[1, 1, 28, 28]$, $S=0.00392$, $Z=-128$ \\
+Output tensor (INT8) & $[1, 10]$, $S=0.09122$, $Z=26$ \\
+Model FlatBuffer (Flash) & 9,616 B (9.4 KB, \texttt{alignas(16)}) \\
+Tensor arena (used/allocated) & 5,220/8,192 B \\
+\midrule
+App 1 Flash (1,280 KB slot) & 209,996 B (16.02\%) at \texttt{0x10000000} \\
+App 1 RAM (256 KB main) & 61,488 B (23.46\%) + 8 KB stacks* \\
+App 2 Flash (768 KB slot) & 62,360 B (7.93\%) at \texttt{0x10140000} \\
+App 2 RAM (256 KB main) & 11,608 B (4.43\%) + 8 KB stacks* \\
+\midrule
+MNIST test / HW2 touch acc. & 97.67\% (9,767/10,000) / 90.0\% (9/10) \\
+RP2040 real-time accuracy & 84.3\% (43/51) \\
+Host LiteRT vs. RP2040 latency & 0.005 ms (1-thread) vs. 14.20 ms mean \\
+RP2040 latency range (min-max) & 13.89-15.15 ms ($\sigma = 0.35$ ms) \\
+\bottomrule
+\noalign{\vskip 2pt}
+\multicolumn{2}{@{}l@{}}{\tiny *Dedicated 4 KB \texttt{SCRATCH\_X} (Core 1) and 4 KB \texttt{SCRATCH\_Y} (Core 0) SRAM banks.} \\
+\end{tabular}
+\end{table}
