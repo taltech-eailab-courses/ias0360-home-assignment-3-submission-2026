@@ -1,0 +1,20 @@
+mnist-tflmicro/CMakeFiles/pico-tflmicro.dir/src/tensorflow/lite/micro/kernels/ethosu.cpp.o: \
+ /root/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/ethosu.cpp \
+ /root/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_common.h \
+ /root/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/c/common.h \
+ /root/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/c/common.h \
+ /usr/lib/gcc/arm-none-eabi/13.2.1/include/stdarg.h \
+ /usr/lib/gcc/arm-none-eabi/13.2.1/include/stdbool.h \
+ /usr/lib/gcc/arm-none-eabi/13.2.1/include/stddef.h \
+ /usr/lib/gcc/arm-none-eabi/13.2.1/include/stdint.h \
+ /root/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/c/c_api_types.h \
+ /usr/include/newlib/c++/13.2.1/utility \
+ /usr/include/newlib/c++/13.2.1/arm-none-eabi/thumb/v6-m/nofp/bits/c++config.h \
+ /usr/include/newlib/c++/13.2.1/arm-none-eabi/thumb/v6-m/nofp/bits/os_defines.h \
+ /usr/include/newlib/c++/13.2.1/arm-none-eabi/thumb/v6-m/nofp/bits/cpu_defines.h \
+ /usr/include/newlib/c++/13.2.1/bits/stl_relops.h \
+ /usr/include/newlib/c++/13.2.1/bits/stl_pair.h \
+ /usr/include/newlib/c++/13.2.1/type_traits \
+ /usr/include/newlib/c++/13.2.1/bits/move.h \
+ /usr/include/newlib/c++/13.2.1/bits/utility.h \
+ /usr/include/newlib/c++/13.2.1/initializer_list
