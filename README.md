@@ -6,7 +6,7 @@ This repository is the workspace for **Home Assignment 3**.
 
 ## Student and selected assignment
 
-- **Student:** Jordan Fernandez
+- **Student:** Jordán Fernández Ruiz
 - **Student code:** 262754IV
 - **Assignment:** LCD (Image)
 
