@@ -25,7 +25,9 @@ in [`lcd/README.md`](./lcd/README.md).
 
 ## Before you start
 
-The pico-tflmicro library is already configured as a Git submodule in both `imu/lib/pico-tflmicro/` and `lcd/lib/pico-tflmicro/`. Before starting the assignment, download and initialize the submodules.
+The pico-tflmicro library is configured as a Git submodule in
+`lcd/lib/pico-tflmicro/`. Before building, initialize it from the repository
+root:
 
 From the directory containing `ias0360-home-assignment-3-submission-2026/`, run:
 
@@ -38,9 +40,6 @@ Your workspace should then have the following structure:
 
 ```text
 ias0360-home-assignment-3-submission-2026/
-├── imu/
-│   └── lib/
-│       └── pico-tflmicro/
 ├── lcd/
 │   └── lib/
 │       └── pico-tflmicro/
