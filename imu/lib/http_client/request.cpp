@@ -298,8 +298,6 @@ void HttpRequest::set_body_raw(const char* data, size_t len) {
     st_.body = body_.c_str();
     st_.body_len = body_.size();
     st_.ctype = "application/json";
-
-    printf("Body content: %.*s\n", (int)st_.body_len, st_.body);
 }
 
 void HttpRequest::set_body_binary(const uint8_t* data, size_t len) {
@@ -369,19 +367,6 @@ void HttpRequest::parse_response_data(const char *json, size_t len, ResponseData
     return;
 }
 
-
-void HttpRequest::set_dummy_mnist_data() {
-    body_.clear();
-    body_.assign("{\"x\": \"");
-    body_.append(TEST_DATA);
-    body_.append("\"}");
-    st_.body = body_.c_str();
-    st_.body_len = body_.size();
-}
-
-void HttpRequest::set_dummy_image_data() { set_dummy_mnist_data(); }
-
-void HttpRequest::set_dummy_imu_data() { set_dummy_mnist_data(); }
 
 ResponseDataStr HttpRequest::get() {
     // Implement GET request logic

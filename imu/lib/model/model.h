@@ -2,6 +2,8 @@
 #ifndef TFLITE_INFERENCE_TEST_MODEL_H_
 #define TFLITE_INFERENCE_TEST_MODEL_H_ 
 
+#include <cstdint>
+
 #include "tensorflow/lite/micro/tflite_bridge/micro_error_reporter.h"
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
@@ -14,6 +16,8 @@ class Model {
         virtual ~Model();
 
         int setup();
+        int setup(const uint8_t* model_data);
+        void reset();
         int predict();
         uint8_t* input_data();
         int byte_size();
