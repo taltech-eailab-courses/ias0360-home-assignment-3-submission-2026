@@ -1,4 +1,4 @@
-Home Assignment 3
+## Home Assignment 3
 
 **Report:** [View the Homework 3 report (PDF)](./report.pdf)
 
