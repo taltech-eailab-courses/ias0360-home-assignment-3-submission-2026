@@ -1,5 +1,7 @@
 Home Assignment 3
 
+**Report:** [View the Homework 3 report (PDF)](./lcd/report/HW3_Fernandez_Jordan_MLES.pdf)
+
 This repository is the workspace for **Home Assignment 3**.
 
 ## Student and selected assignment
