@@ -24,7 +24,7 @@ static bool connect_to_wifi()
         return false;
     }
     if (HOST[0] == '\0' || WIFI_SSID[0] == '\0') {
-        printf("Set OCR_SERVER_HOST and OCR_WIFI_SSID to enable OCR requests.\n");
+        printf("Set OCR_SERVER_URL and OCR_WIFI_SSID to enable OCR requests.\n");
         return false;
     }
 

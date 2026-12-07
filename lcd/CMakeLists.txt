@@ -22,9 +22,68 @@ include(pico_sdk_import.cmake)
 project(${PROGRAM_NAME} C CXX ASM)
 set(PICO_CYW43_ARCH lwip_sys_freertos CACHE STRING "" FORCE)
 
-set(OCR_SERVER_HOST "" CACHE STRING "OCR server hostname or IP")
-set(OCR_SERVER_URL "/api/v1/ocr_chunked" CACHE STRING "OCR upload endpoint")
-set(OCR_SERVER_PORT 80 CACHE STRING "OCR server port")
+set(_ocr_default_url "http://taltech-mles-app.ngrok.io:80/api/v1/ocr_chunked")
+set(_ocr_legacy_path "/api/v1/ocr_chunked")
+
+if(DEFINED OCR_SERVER_URL)
+    set(_ocr_url_was_configured TRUE)
+else()
+    set(_ocr_url_was_configured FALSE)
+endif()
+
+if(NOT _ocr_url_was_configured AND DEFINED OCR_SERVER_HOST
+   AND NOT OCR_SERVER_HOST STREQUAL "")
+    if(NOT DEFINED OCR_SERVER_PORT OR OCR_SERVER_PORT STREQUAL "")
+        set(OCR_SERVER_PORT 80)
+    endif()
+    set(OCR_SERVER_URL
+        "http://${OCR_SERVER_HOST}:${OCR_SERVER_PORT}${_ocr_legacy_path}"
+        CACHE STRING "Full HTTP URL for the OCR endpoint" FORCE)
+else()
+    set(OCR_SERVER_URL "${_ocr_default_url}" CACHE STRING "Full HTTP URL for the OCR endpoint")
+endif()
+
+if(OCR_SERVER_URL MATCHES "^/")
+    if(DEFINED OCR_SERVER_HOST AND NOT OCR_SERVER_HOST STREQUAL "")
+        if(NOT DEFINED OCR_SERVER_PORT OR OCR_SERVER_PORT STREQUAL "")
+            set(OCR_SERVER_PORT 80)
+        endif()
+        set(OCR_SERVER_URL
+            "http://${OCR_SERVER_HOST}:${OCR_SERVER_PORT}${OCR_SERVER_URL}"
+            CACHE STRING "Full HTTP URL for the OCR endpoint" FORCE)
+    elseif("${OCR_SERVER_URL}" STREQUAL "${_ocr_legacy_path}")
+        set(OCR_SERVER_URL "${_ocr_default_url}"
+            CACHE STRING "Full HTTP URL for the OCR endpoint" FORCE)
+    else()
+        message(FATAL_ERROR
+            "OCR_SERVER_URL must be a full HTTP URL, for example "
+            "'http://taltech-mles-app.ngrok.io:80/api/v1/ocr_chunked'.")
+    endif()
+endif()
+
+string(REGEX MATCH "^http://([^/:?#]+)(:([0-9]+))?(/[^#]*)?$"
+    _ocr_url_match "${OCR_SERVER_URL}")
+if(NOT _ocr_url_match)
+    message(FATAL_ERROR
+        "Invalid OCR_SERVER_URL '${OCR_SERVER_URL}'. Use a full HTTP URL "
+        "with a hostname, optional port, and endpoint path.")
+endif()
+
+set(_ocr_server_host "${CMAKE_MATCH_1}")
+set(_ocr_server_port "${CMAKE_MATCH_3}")
+set(_ocr_server_path "${CMAKE_MATCH_4}")
+if(_ocr_server_port STREQUAL "")
+    set(_ocr_server_port 80)
+endif()
+if(_ocr_server_path STREQUAL "")
+    set(_ocr_server_path "/")
+endif()
+if(_ocr_server_port LESS 1 OR _ocr_server_port GREATER 65535)
+    message(FATAL_ERROR "OCR_SERVER_URL port must be between 1 and 65535.")
+endif()
+
+unset(OCR_SERVER_HOST CACHE)
+unset(OCR_SERVER_PORT CACHE)
 set(OCR_WIFI_SSID "" CACHE STRING "Wi-Fi network name")
 set(OCR_WIFI_PASSWORD "" CACHE STRING "Wi-Fi password")
 include(config/wifi.cmake)
@@ -75,9 +134,9 @@ target_compile_definitions(ocr_pipeline PUBLIC
     OCR_CHUNK_DELAY_MS=${OCR_CHUNK_DELAY_MS}
 )
 target_compile_definitions(http_client PUBLIC
-    LCD_OCR_HOST="${OCR_SERVER_HOST}"
-    LCD_OCR_URL="${OCR_SERVER_URL}"
-    LCD_OCR_PORT=${OCR_SERVER_PORT}
+    LCD_OCR_HOST="${_ocr_server_host}"
+    LCD_OCR_URL="${_ocr_server_path}"
+    LCD_OCR_PORT=${_ocr_server_port}
     LCD_OCR_WIFI_SSID="${OCR_WIFI_SSID}"
     LCD_OCR_WIFI_PASSWORD="${OCR_WIFI_PASSWORD}"
 )

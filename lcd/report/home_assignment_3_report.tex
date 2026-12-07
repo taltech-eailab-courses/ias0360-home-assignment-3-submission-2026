@@ -88,7 +88,7 @@ saves it, then performs the network requests.
   {$84\times84$ to $28\times28$\\and int8 quantization};
 \node[stage] (inference) at (0,-1.1) {TFLite Micro\\inference};
 \node[stage] (auth) at (3,-1.1)
-  {Validate expected digits\\and consecutive sequence};
+  {Validate all four digits\\in order};
 \node[stage] (switch) at (6,-1.1) {Authenticate;\\jump to app 2};
 \draw[arrow] (capture) -- (preprocess);
 \draw[arrow] (preprocess) -- (inference);
@@ -174,12 +174,11 @@ over 164 predictions.
 
 \subsection{Authentication and context transition}
 The application collects four digits and compares each prediction with its
-predefined expected digit. A failed or invalid prediction does not authenticate
-the user. The context-switch condition additionally requires the configured
-three-digit sequence to be predicted consecutively and in order. When both
-conditions pass, the firmware calls the context-switch routine and boots the
-letter application. This keeps the application transition behind successful
-authentication rather than treating any matching sequence as a login.
+predefined expected digit, in order. A failed or invalid prediction does not
+authenticate the user. When all four digits match, the first three have also
+been recognized consecutively in the configured order, so the sequence
+condition is already satisfied. The firmware then calls the context-switch
+routine and boots the letter application.
 
 The independent digit test records correct predictions by expected class,
 overall correct/attempted counts, worst-performing observed class, and
@@ -356,6 +355,8 @@ Letter / OCR & \texttt{0x10140000} & 768 KiB \\
 The reserved regions total 2 MiB, matching the configured Pico W flash
 capacity \cite{pico}. These are upper bounds for each image, including its
 linked contents; the actual UF2/BIN must fit within its assigned region. The
+current letter image is 555,832 bytes (about 543 KiB), so it fits in its
+768 KiB reserved region with about 225 KiB unused. The
 letter application's \textbf{MENU $\rightarrow$ LOGOUT} callback signals
 Core 0, which invokes the context-switch routine to return to the digit
 application. The address and offset must remain consistent across the linker

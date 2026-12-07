@@ -1,4 +1,3 @@
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 
@@ -20,26 +19,6 @@ extern "C" {
 
 static DigitInference_t inference;
 static Model model;
-
-static bool context_sequence_complete(int digit)
-{
-    static const int sequence[] = {
-        FIRST_FOUR_DIGIT_STUDENT_CODE[0] - '0',
-        FIRST_FOUR_DIGIT_STUDENT_CODE[1] - '0',
-        FIRST_FOUR_DIGIT_STUDENT_CODE[2] - '0'
-    };
-    static size_t matched = 0;
-
-    if (digit == sequence[matched]) {
-        if (++matched == 3) {
-            matched = 0;
-            return true;
-        }
-    } else {
-        matched = digit == sequence[0] ? 1 : 0;
-    }
-    return false;
-}
 
 static void lcd_core()
 {
@@ -71,7 +50,6 @@ int main()
         multicore_fifo_pop_blocking();
         Digit_LockDisplay();
         inference.state = PROCESSING;
-        bool sequence_recognized = false;
         int correct_digits = 0;
 
         for (int i = 0; i < DIGIT_INPUT_COUNT; ++i) {
@@ -82,23 +60,18 @@ int main()
                     model.byte_size(), model.input->params.scale,
                     model.input->params.zero_point)) {
                 inference.UserInputs[i].PredictedDigit = UNKNOWN_PREDICTION;
-                context_sequence_complete(-1);
                 continue;
             }
 
             const int result = model.predict();
             inference.UserInputs[i].PredictedDigit =
                 result >= 0 && result < kCategoryCount ? result : UNKNOWN_PREDICTION;
-            if (result < 0 || result >= kCategoryCount) {
-                context_sequence_complete(-1);
-            } else {
-                if (result == expected) ++correct_digits;
-                if (context_sequence_complete(result)) sequence_recognized = true;
-            }
+            if (result >= 0 && result < kCategoryCount && result == expected)
+                ++correct_digits;
         }
 
         const bool authenticated = correct_digits == DIGIT_INPUT_COUNT;
-        if (authenticated && sequence_recognized) {
+        if (authenticated) {
             inference.state = SUCCESS;
             TP_DrawSuccess();
         } else {
@@ -109,7 +82,7 @@ int main()
         }
         Digit_UnlockDisplay();
 
-        if (authenticated && sequence_recognized) {
+        if (authenticated) {
             printf("Authentication succeeded. Opening the letter application.\n");
             multicore_reset_core1();
             sleep_ms(3000);
