@@ -2,10 +2,24 @@ Home Assignment 3
 
 This repository is the workspace for **Home Assignment 3**.
 
-## Choose your assignment folder
+## Student and selected assignment
 
-- **IMU:** Students who selected IMU should work in `imu/`.
-- **LCD (Image):** Students who selected LCD (Image) should work in `lcd/`.
+- **Student:** Jordan Fernandez
+- **Student code:** 262754IV
+- **Assignment:** LCD (Image)
+
+## LCD solution overview
+
+This project runs on a Raspberry Pi Pico W with a touchscreen LCD. It has two
+applications: a digit-login screen and a letter-recognition (OCR) screen. The
+digit application reads handwritten digits from the touchscreen and runs the
+MNIST model locally on the Pico. After a successful login, the Pico switches
+to the OCR application. There, the user draws a letter on the LCD; the
+application saves the drawing to the SD card, sends it over Wi-Fi to the
+course OCR service, and displays the returned text on the screen.
+
+The source code, build steps, board tests, and measured results are documented
+in [`lcd/README.md`](./lcd/README.md).
 
 ## Before you start
 
