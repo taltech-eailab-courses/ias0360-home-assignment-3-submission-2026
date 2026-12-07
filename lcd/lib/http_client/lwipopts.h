@@ -33,6 +33,7 @@
 #ifndef SYS_LIGHTWEIGHT_PROT
 #define SYS_LIGHTWEIGHT_PROT        1
 #endif
+#define MEMP_NUM_TCP_PCB            32
 #define MEMP_NUM_TCP_SEG            64
 #define MEMP_NUM_ARP_QUEUE          10
 #define PBUF_POOL_SIZE              48

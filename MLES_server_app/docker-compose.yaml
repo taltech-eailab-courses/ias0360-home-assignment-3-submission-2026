@@ -1,0 +1,67 @@
+
+x-common: &common
+  volumes:
+    - ./app.py:/app/app.py:z
+    - ./models:/app/models:z
+    - ./services:/app/services:z
+    - ./.tmp:/app/.tmp:z
+    - ./scripts:/app/scripts:ro,z
+  # Run the model download before the app (works without rebuilding the image).
+  # Setting `entrypoint` clears the image's CMD, so each service sets `command` below.
+  entrypoint: ["sh", "/app/scripts/docker-entrypoint.sh"]
+  networks: [internal]
+  ports:
+    - "5000:5000"
+    - "5001:5000"
+  restart: unless-stopped
+  stdin_open: true
+  tty: true 
+  # Robot-planner model: downloaded on first start into ./models (mounted above), then reused.
+  # Values come from the .env file next to this compose file (see .env.example).
+  environment: &model_env
+    ROBOT_PLANNER_URL: ${ROBOT_PLANNER_URL:-}
+    ROBOT_PLANNER_SHA256: ${ROBOT_PLANNER_SHA256:-}
+
+
+services:
+  mles-app:
+    <<: *common
+    build:
+      context: .
+      dockerfile: .docker/Dockerfile
+    image: mles-app
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "5000"]
+
+  mles-app-jetson:
+    <<: *common
+    build:
+      context: .
+      dockerfile: .docker/Dockerfile.jetson
+    image: mles-app-jetson
+    command: ["python3", "app.py"]
+    runtime: nvidia
+    environment:
+      <<: *model_env
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    depends_on:
+      - mles-app
+    volumes:
+      - ./.ngrok/ngrok-traffic-policy.yml:/etc/ngrok/traffic-policy.yml:ro,z
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+    command: >
+      http http://mles-app:5000
+      --url=http://taltech-mles-app.ngrok.io
+    networks: [internal]
+    ports:
+      - "4040:4040"
+      - "443:443"
+      - "80:80"
+
+networks:
+  internal:
+    driver: bridge

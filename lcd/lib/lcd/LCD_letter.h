@@ -57,7 +57,7 @@
 
 
 typedef struct {
-	State state;
+	volatile State state;
 	uint8_t data[DATA_SIZE];
 	char* response;
 } OCR_Inference;

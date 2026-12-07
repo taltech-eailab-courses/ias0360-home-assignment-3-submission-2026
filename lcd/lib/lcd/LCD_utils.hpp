@@ -66,10 +66,13 @@ class TextField {
         void draw_box(void);
         bool is_box_touched(int tx, int ty);
         void set_pixel(POINT tx, POINT ty);
+        void set_pixel_brush(POINT tx, POINT ty, int radius = 2);
         void print_data(void);
         const uint8_t* data() const { return binary_data_.data(); }
         const uint16_t get_x() const { return x0_; }
         const uint16_t get_y() const { return y0_; }
+        const uint16_t get_w() const { return box_w_; }
+        const uint16_t get_h() const { return box_h_; }
 
     private:
         uint16_t x0_;

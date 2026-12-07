@@ -93,25 +93,29 @@ int main(void)
         inference.state = PROCESSING;
 
         // Run inference and set predicted result
-        // This for loop is used for debugging purpose.
-        for (int index=0; index<DIGIT_INPUT_COUNT; index++) {
-            for (int i=0; i<INPUT_IMAGE_SIZE; i++) {
-                for (int j=0; j<INPUT_IMAGE_SIZE; j++) {
-                    uint8_t num = inference.UserInputs[index].InputData[i*INPUT_IMAGE_SIZE + j];
+        for (int index = 0; index < DIGIT_INPUT_COUNT; index++) {
+            for (int i = 0; i < INPUT_IMAGE_SIZE; i++) {
+                for (int j = 0; j < INPUT_IMAGE_SIZE; j++) {
+                    uint8_t num = inference.UserInputs[index].InputData[i * INPUT_IMAGE_SIZE + j];
                     int space = 3 - count_digits(num);
                     printf("%d", num);
-                    for (int i = 0; i < space; ++i) {
+                    for (int s = 0; s < space; ++s) {
                         printf(" ");
                     }
                 }
                 printf("\n");
             }
 
-            memcpy(test_image_input, inference.UserInputs[index].InputData, byte_size);
+            if (!ml_model.set_input_image(inference.UserInputs[index].InputData)) {
+                printf("Failed to set model input for box %d\n", index);
+                inference.UserInputs[index].PredictedDigit = UNKNOWN_PREDICTION;
+                continue;
+            }
 
             absolute_time_t inference_start = get_absolute_time();
 
-            int result = ml_model.predict();
+            float confidence = 0.0f;
+            int result = ml_model.predict(&confidence);
 
             int64_t inference_time_us = absolute_time_diff_us(inference_start, get_absolute_time());
             float inference_time_ms = inference_time_us / 1000.0f;
@@ -120,8 +124,9 @@ int main(void)
                 printf("Failed to run inference\n");
                 inference.UserInputs[index].PredictedDigit = UNKNOWN_PREDICTION;
             } else {
-                printf("Predicted: %d\n", result);
-                printf("Inference time: %.2f ms\n", inference_time_ms);
+                printf("Box %d -> Expected: %c, Predicted: %d (conf=%.2f%%, latency=%.2f ms)\n",
+                       index, inference.UserInputs[index].ExpectedDigit, result,
+                       confidence * 100.0f, inference_time_ms);
                 inference.UserInputs[index].PredictedDigit = result;
             }
             sleep_ms(200);
@@ -129,9 +134,8 @@ int main(void)
 
         printf("Login process finished.\n");
 
+        inference.result_ready = true;
         inference.state = DEFAULT;
-        
-        TP_DrawPredictedResult();
 
         //Return the resource
         mutex_exit(&mutex);

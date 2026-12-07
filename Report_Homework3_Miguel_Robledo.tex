@@ -1,0 +1,202 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{array}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
+
+\begin{document}
+
+\title{Homework 3: Edge Digit Authentication and Cloud OCR on Raspberry Pi Pico 2 W}
+
+\author{
+\IEEEauthorblockN{Miguel Robledo}
+\IEEEauthorblockA{\textit{Department of Computer Systems} \\
+\textit{Tallinn University of Technology (TalTech)}, Tallinn, Estonia \\
+UNI-ID: 262762IV \quad $|$ \quad Email: miguro@taltech.ee}
+}
+
+\maketitle
+
+\begin{abstract}
+This report describes the implementation and evaluation of a two-part embedded machine learning system on the Raspberry Pi Pico 2 W using a Waveshare 3.5'' resistive touch LCD, a microSD card, and Wi-Fi. \textbf{Sub-application 1} runs locally on the microcontroller to authenticate a 4-digit PIN (``2627'') using the INT8-quantized neural network from Homework 2 ($68,270$ parameters, $75.05$~KB model size, $32$~KB tensor arena). While the model reaches $97.80\%$ (Float32) and $97.64\%$ (INT8) validation accuracy on MNIST, testing on $60$ real-time touchscreen digits yields $20.00\%$ ($12/60$) accuracy at $9.43$~ms average latency due to touchscreen artifacts, handwriting style differences, and missing centering. Once authenticated, the Pico switches execution from flash address \texttt{0x10000000} to \textbf{Sub-application 2} at \texttt{0x10140000}, which captures handwritten text ($180\times60$ grayscale, $10,800$~B), saves it to the microSD card, and sends it in chunks over Wi-Fi to a local OCR server. Across $59$ transmissions with chunk sizes of $256$--$2048$~B and sleep delays of $0$--$100$~ms, all packets arrived without error, and \texttt{2048 B / 0 ms} achieved the fastest transfer time at $826.09$~ms ($12.77$~KiB/s).
+\end{abstract}
+
+\begin{IEEEkeywords}
+TinyML, Raspberry Pi Pico 2 W, TensorFlow Lite Micro, Context Switching, Chunked HTTP, Cloud OCR.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Embedded machine learning systems often combine lightweight local inference with more capable cloud models. On the Raspberry Pi Pico 2 W ($150$~MHz dual-core Arm Cortex-M33, $520$~KB SRAM, $4$~MB flash), a small neural network can run directly on the device for fast offline authentication, while heavier tasks such as text recognition can be offloaded over Wi-Fi to a server.
+
+This project implements two separate applications stored in flash memory that switch control between each other:
+\begin{enumerate}
+    \item \textbf{Sub-application 1 (Local Digit Authentication):} Stored at \texttt{0x10000000}, it uses both cores to capture four handwritten digits on the LCD and verify them on-device with TensorFlow Lite for Microcontrollers (TFLM).
+    \item \textbf{Sub-application 2 (Cloud Text Recognition):} Stored at \texttt{0x10140000}, it captures a handwritten word, saves the processed image to the microSD card, and uploads it chunk by chunk to a local FastAPI + Tesseract OCR server.
+    \item \textbf{Context Switching:} Moves execution cleanly between both flash images when authentication succeeds or when the user selects \texttt{LOGOUT}.
+\end{enumerate}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.48\columnwidth, trim=40 120 120 680, clip]{sub-app-1.jpeg}
+    \hfill
+    \includegraphics[width=0.48\columnwidth, trim=40 100 80 700, clip]{sub-app-2.jpeg}
+    \vspace{-2mm}
+    \caption{Hardware captures of both applications on the 3.5'' LCD: (a) Sub-application 1 showing the four digit input boxes (``2627'') and authentication buttons; (b) Sub-application 2 showing the handwritten word ``Miguel'' and the OCR prediction returned by the server.}
+    \label{fig:hardware_screens}
+    \vspace{-1mm}
+\end{figure}
+
+\section{Sub-Application 1: On-Device Authentication}
+
+\subsection{Model Details, Quantization, and Preprocessing}
+Sub-application 1 uses the optimized baseline multilayer perceptron (MLP) from Homework 2: \texttt{Flatten(28,28)} $\rightarrow$ \texttt{Dense(80, ELU)} $\rightarrow$ \texttt{Dense(60, ELU)} $\rightarrow$ \texttt{Dense(10, Softmax)}, with $68,270$ parameters. Trained on MNIST for $15$ epochs (\texttt{RMSprop}, learning rate $0.0007$, batch size $64$), the Float32 model achieves $97.80\%$ accuracy on the $10,000$-sample validation split. Applying INT8 post-training quantization with $300$ calibration images reduces the TFLite model size to $76,856$~bytes ($75.05$~KB) while keeping $97.64\%$ accuracy. On the Pico 2 W, the TFLM interpreter runs inside a $32$~KB static tensor arena.
+
+As shown in Fig.~\ref{fig:hardware_screens}(a), the interface provides four $84\times84$ pixel drawing boxes expecting the PIN ``2627''. While Core~1 reads touch input and updates the screen, pressing \texttt{LOGIN} downsamples each $84\times84$ box to $28\times28$ using a $3\times3$ weighted filter that thickens thin stylus strokes and maps pixel intensities to $[0, 255]$. Core~0 then quantizes these values to \texttt{int8} and runs inference, taking $9.43$~ms per digit on average (range $9.38$--$9.52$~ms).
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.90\textwidth]{results/figures/hw3_benchmarks.pdf}
+    \vspace{-3mm}
+    \caption{(a) Per-digit accuracy comparing the MNIST validation split ($N=10,000$) and real-time Pico 2 W touchscreen captures ($N=60$); (b) Sub-application 2 average cloud OCR transfer time and standard deviation for chunk sizes of $256$--$2048$~B and sleep delays of $0$--$100$~ms.}
+    \label{fig:benchmarks}
+    \vspace{-2mm}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{Sub-App 1 Per-Digit Accuracy: MNIST vs. Real-Time Data}
+\label{tab:sub1_comparison}
+\begin{tabular}{@{}ccc@{}}
+\toprule
+\textbf{Digit (Class)} & \textbf{MNIST Validation Split} & \textbf{Real-Time Collected Data} \\
+\midrule
+0 & 98.98\% (970/980)   & 20.00\% (2/10) \\
+1 & 99.03\% (1124/1135) & 20.00\% (2/10) \\
+2 & 97.38\% (1005/1032) & 60.00\% (3/5)  \\
+3 & 98.32\% (993/1010)  & 60.00\% (3/5)  \\
+4 & 97.76\% (960/982)   & 0.00\% (0/5)   \\
+5 & 96.86\% (864/892)   & 40.00\% (2/5)  \\
+6 & 98.43\% (943/958)   & 0.00\% (0/5)   \\
+7 & 96.89\% (996/1028)  & 0.00\% (0/5)   \\
+8 & 97.64\% (951/974)   & 0.00\% (0/5)   \\
+9 & 96.53\% (974/1009)  & 0.00\% (0/5)   \\
+\midrule
+\textbf{Total Accuracy} & \textbf{97.80\% (9780/10000)} & \textbf{20.00\% (12/60)} \\
+\textbf{Macro Average}  & \textbf{97.78\%} & \textbf{20.00\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Class Statistics and Analysis of Real-Time Results}
+To evaluate real-time performance across all digits, $15$ attempts ($60$ samples total) were recorded while cycling through digits \texttt{0} to \texttt{9} (\texttt{0} and \texttt{1} appear $10$ times each; \texttt{2} through \texttt{9} appear $5$ times each). Running the same INT8 TFLite file in Python on the logged $28\times28$ arrays reproduced the Pico 2 W predictions on all \texttt{60/60} samples, confirming that inference on the board works identically to the desktop model.
+
+Table~\ref{tab:sub1_comparison} and Table~\ref{tab:rt_cm} summarize the results. Digits \texttt{2} and \texttt{3} performed best ($60.00\%$, $3/5$ each), followed by \texttt{5} ($40.00\%$, $2/5$) and \texttt{0}/\texttt{1} ($20.00\%$, $2/10$). Digits \texttt{4}, \texttt{6}, \texttt{7}, \texttt{8}, and \texttt{9} achieved $0.00\%$ ($0/5$), making them the worst-predicted classes. The drop from $97.64\%$ on MNIST to $20.00\%$ on real-time touchscreen data is explained by three factors:
+\begin{itemize}
+    \item \textbf{Touchscreen Noise and Artifacts:} As visible in Fig.~\ref{fig:hardware_screens}, the resistive touch panel captures spurious stray dots and jagged artifacts on the screen along or outside strokes. Because the $3\times3$ filter amplifies and thickens foreground pixels, these screen artifacts become prominent patches in the $28\times28$ input and make accurate detection difficult for the model.
+    \item \textbf{Handwriting Style Differences:} Digit \texttt{7} was written with a middle horizontal bar, which rarely appears in MNIST, causing it to be misclassified as \texttt{3} ($3/5$), \texttt{2} ($1/5$), or \texttt{5} ($1/5$). Digit \texttt{1} also often included a wide bottom base.
+    \item \textbf{Missing Centering and Stroke Thickness:} MNIST digits are scaled and centered by center of mass, whereas the firmware maps the drawing box directly. Off-center strokes and thick loops (especially in \texttt{6}, \texttt{8}, and \texttt{9}) frequently collapsed into predictions of \texttt{3} ($15/60$ of all outputs).
+\end{itemize}
+
+\begin{table}[!t]
+\centering
+\caption{Real-Time Captured Data Confusion Matrix ($N = 60$)}
+\label{tab:rt_cm}
+\setlength{\tabcolsep}{3.2pt}
+\scriptsize
+\begin{tabular}{@{}c|rrrrrrrrrr|cc@{}}
+\toprule
+\textbf{T\textbackslash P} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{7} & \textbf{8} & \textbf{9} & \textbf{N} & \textbf{Acc} \\
+\midrule
+\textbf{0} & 2 & 0 & 1 & 2 & 2 & 0 & 1 & 2 & 0 & 0 & 10 & 20\% \\
+\textbf{1} & 0 & 2 & 0 & 2 & 0 & 2 & 2 & 0 & 1 & 1 & 10 & 20\% \\
+\textbf{2} & 1 & 0 & 3 & 1 & 0 & 0 & 0 & 0 & 0 & 0 & 5  & 60\% \\
+\textbf{3} & 0 & 0 & 0 & 3 & 0 & 0 & 1 & 0 & 1 & 0 & 5  & 60\% \\
+\textbf{4} & 0 & 0 & 0 & 0 & 0 & 0 & 1 & 3 & 1 & 0 & 5  & 0\%  \\
+\textbf{5} & 0 & 0 & 0 & 0 & 0 & 2 & 2 & 0 & 1 & 0 & 5  & 40\% \\
+\textbf{6} & 2 & 0 & 1 & 0 & 0 & 1 & 0 & 0 & 1 & 0 & 5  & 0\%  \\
+\textbf{7} & 0 & 0 & 1 & 3 & 0 & 1 & 0 & 0 & 0 & 0 & 5  & 0\%  \\
+\textbf{8} & 1 & 0 & 1 & 1 & 0 & 1 & 0 & 1 & 0 & 0 & 5  & 0\%  \\
+\textbf{9} & 0 & 0 & 1 & 3 & 0 & 0 & 0 & 0 & 1 & 0 & 5  & 0\%  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Sub-Application 2: Cloud OCR Benchmark}
+
+\subsection{SD Card Buffering and Wi-Fi Upload Flow}
+In Sub-application 2 (Fig.~\ref{fig:hardware_screens}(b)), Core~1 records stylus writing inside a $360\times120$ canvas and shrinks it $2\times2$ to a $180\times60$ grayscale image ($10,800$~B). Core~0 saves this buffer to the microSD card (\texttt{letter\_ocr\_data.bin}) and reads it back in fixed-size chunks, sending each chunk via HTTP POST to \texttt{/api/v1/ocr\_chunked} on the local server over Wi-Fi. Because the touch interrupt pin and the SD card clock share \texttt{GP17}, Core~0 briefly switches \texttt{GP17} to SDIO mode during file operations and restores touch sensing immediately after. On the host PC, the FastAPI server merges the chunks, saves the full image, and returns the Tesseract OCR result to the LCD.
+
+\subsection{Transmission Time and Failure Benchmarks}
+Table~\ref{tab:sub2_ocr} and Fig.~\ref{fig:benchmarks}(b) report $59$ measured uploads across chunk sizes of $256$, $512$, $1024$, and $2048$~B and inter-chunk sleep times of $0$, $50$, and $100$~ms ($5$ runs per setting, $4$ for \texttt{256 B / 50 ms}). Every single run completed with \textbf{zero failed packets}.
+
+\begin{table}[!t]
+\centering
+\caption{Sub-App 2 OCR HTTP Chunked Transmission Benchmark ($10,800$~B)}
+\label{tab:sub2_ocr}
+\setlength{\tabcolsep}{3.5pt}
+\scriptsize
+\begin{tabular}{@{}rrrrrcccc@{}}
+\toprule
+\textbf{Chunk} & \textbf{Sleep} & \textbf{Runs} & \textbf{Pkts} & \textbf{Fail} & \textbf{Avg (ms)} & \textbf{SD (ms)} & \textbf{Min--Max (ms)} & \textbf{KiB/s} \\
+\midrule
+256  & 0   & 5 & 43 & 0 & 3336.29 & 1534.02 & 1402.35--5071.15  & 3.16 \\
+256  & 50  & 4 & 43 & 0 & 8803.05 & 1562.88 & 7663.38--11073.72 & 1.20 \\
+256  & 100 & 5 & 43 & 0 & 9453.28 & 713.15  & 8571.83--10565.91 & 1.12 \\
+512  & 0   & 5 & 22 & 0 & 2593.51 & 1961.97 & 704.14--5378.31   & 4.07 \\
+512  & 50  & 5 & 22 & 0 & 5306.66 & 818.86  & 4474.29--6220.57  & 1.99 \\
+512  & 100 & 5 & 22 & 0 & 5039.70 & 880.83  & 3831.33--6201.87  & 2.09 \\
+1024 & 0   & 5 & 11 & 0 & 1897.91 & 2393.23 & 437.68--6106.80   & 5.56 \\
+1024 & 50  & 5 & 11 & 0 & 2273.81 & 221.32  & 2117.07--2661.80  & 4.64 \\
+1024 & 100 & 5 & 11 & 0 & 3173.13 & 1212.52 & 1874.38--4440.26  & 3.32 \\
+\textbf{2048} & \textbf{0} & \textbf{5} & \textbf{6} & \textbf{0} & \textbf{826.09} & \textbf{199.54} & \textbf{666.89--1163.95} & \textbf{12.77} \\
+2048 & 50  & 5 & 6  & 0 & 1605.36 & 642.47  & 1210.57--2733.59  & 6.57 \\
+2048 & 100 & 5 & 6  & 0 & 1648.74 & 423.39  & 1271.79--2363.79  & 6.40 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two clear patterns appear in the benchmark:
+\begin{enumerate}
+    \item \textbf{Larger Chunks Improve Speed:} Increasing chunk size from $256$~B ($43$ HTTP requests) to $2048$~B ($6$ requests) cuts HTTP/TCP overhead significantly, reducing the \texttt{0 ms} average latency from $3336.29$~ms to $826.09$~ms ($4.04\times$ faster) with low variance ($\sigma = 199.54$~ms).
+    \item \textbf{Impact of Sleep Time:} Adding $50$ or $100$~ms pauses between packets increases total time in proportion to packet count (reaching $9453.28$~ms at \texttt{256 B / 100 ms}). On a local Wi-Fi network, \texttt{0 ms} sleep still achieved zero dropped packets, though \texttt{256}--\texttt{1024 B} bursts showed higher timing spread than \texttt{1024 B / 50 ms} ($\sigma = 221.32$~ms) or \texttt{2048 B / 0 ms}.
+\end{enumerate}
+
+\section{Context Switching and Flash Memory Layout}
+
+\subsection{How the Context-Switching Mechanism Works}
+Instead of resetting the entire board, \texttt{jump\_to\_image()} in \texttt{lib/context/context.c} switches execution between the two standalone applications in flash:
+\begin{enumerate}
+    \item \textbf{Stop Active Subsystems:} Before jumping, the running application stops Core~1, and Sub-application 2 also shuts down the CYW43 Wi-Fi driver.
+    \item \textbf{Reset Hardware and Interrupts:} Global interrupts are disabled, and \texttt{USBCTRL}, \texttt{PIO0}, \texttt{PIO1}, and \texttt{DMA} are briefly reset so background transfers stop and USB serial cleanly reconnects. \texttt{SysTick} and all NVIC interrupts are cleared and disabled.
+    \item \textbf{Switch Vector Table and Jump:} Cortex-M33 stack-limit registers are cleared, the Vector Table Offset Register (\texttt{VTOR}) is pointed to the target flash base address, the Main Stack Pointer (\texttt{MSP}) is loaded from the first entry of the target vector table, interrupts are re-enabled, and the CPU branches to the target reset handler.
+\end{enumerate}
+
+\subsection{Flash Memory Offset Selection and Limits}
+The Pico 2 W contains $4$~MB ($4,096$~KB) of flash mapped from \texttt{0x10000000} to \texttt{0x10400000}. RP2350 places Application~1's vector table directly at \texttt{0x10000000}.
+
+In our linker scripts, \textbf{Sub-application 1} (\texttt{250~KB} binary) occupies \texttt{[0x10000000, 0x10140000)} ($1,280$~KB), and \textbf{Sub-application 2} (\texttt{696~KB} binary, larger due to Wi-Fi, lwIP, and FatFs libraries) starts at \texttt{0x10140000} (offset \texttt{0x140000}), using the remaining $2,816$~KB up to \texttt{0x10400000}.
+\begin{itemize}
+    \item \textbf{Minimum Offset:} Must sit after Sub-application 1 ($250$~KB) aligned to flash erase boundaries ($4$~KB sector / $64$~KB block), giving a lower limit of $256$~KB (\texttt{0x10040000}).
+    \item \textbf{Maximum Offset:} Must leave enough space for Sub-application 2 ($696$~KB) before \texttt{0x10400000}, giving an upper limit of $4,096 - 696 = 3,400$~KB ($\approx\texttt{0x10352000}$). Placing it at \texttt{0x10140000} leaves ample headroom for both images.
+\end{itemize}
+
+\section{Conclusion}
+This project successfully combined on-device TinyML digit authentication, bare-metal flash context switching, and Wi-Fi cloud OCR on the Raspberry Pi Pico 2 W. Sub-application 1 achieved $97.64\%$ INT8 accuracy on MNIST in $9.43$~ms using a $32$~KB arena, while real-time tests ($20.00\%$ on $60$ digits) highlighted how resistive touchscreen artifacts, handwriting differences, and uncentered inputs affect accuracy. Sub-application 2 transferred all $59$ SD-buffered OCR images without packet loss, reaching $826.09$~ms ($12.77$~KiB/s) with $2048$~B chunks and $0$~ms sleep.
+
+\begin{thebibliography}{00}
+\footnotesize
+\setlength{\itemsep}{1pt}
+\bibitem{rp2350} Raspberry Pi Ltd., \emph{RP2350 Datasheet: Dual Cortex-M33 / Hazard3 Microcontroller}, Cambridge, UK, 2024.
+\bibitem{david2021} R.~David \emph{et al.}, ``TensorFlow Lite Micro: Embedded Machine Learning on TinyML Systems,'' \emph{Proc. MLSys}, vol.~3, pp.~800--811, 2021.
+\bibitem{lecun1998} Y.~LeCun \emph{et al.}, ``Gradient-based learning applied to document recognition,'' \emph{Proc. IEEE}, vol.~86, no.~11, pp.~2278--2324, 1998.
+\bibitem{mles} TalTech IAS0360 Teaching Team, \emph{MLES Server App (FastAPI + Tesseract OCR) and Pico Context-Switching Reference}, Tallinn University of Technology, 2026.
+\end{thebibliography}
+
+\end{document}

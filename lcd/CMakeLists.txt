@@ -12,8 +12,7 @@ if (EXISTS ${picoVscode})
     include(${picoVscode})
 endif()
 # ====================================================================================
-set(PICO_BOARD pico_w)
-# set(PICO_BOARD pico2_w CACHE STRING "Board type")
+set(PICO_BOARD pico2_w CACHE STRING "Board type")
 
 set(PROGRAM_NAME main)
 
@@ -275,7 +274,10 @@ pico_enable_stdio_uart(letter_recognition_test 0)
 
 pico_add_extra_outputs(digit_recognition)
 
-pico_add_extra_outputs(letter_recognition)
+# letter_recognition is linked at 0x10140000 and flashed as .bin --offset 0x10140000
+pico_add_dis_output(letter_recognition)
+pico_add_bin_output(letter_recognition)
+pico_add_map_output(letter_recognition)
 
 pico_add_extra_outputs(tensor_arena_test)
 

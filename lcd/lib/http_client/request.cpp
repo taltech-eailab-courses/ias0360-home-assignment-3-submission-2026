@@ -18,7 +18,12 @@
 
 static void post_err(void *arg, err_t err) {
     PostState *st = (PostState*)arg;
-    if (st) { st->result = err ? err : -1; st->complete = true; }
+    if (st) {
+        // lwIP frees the pcb before invoking the err callback
+        st->pcb = nullptr;
+        st->result = err ? err : -1;
+        st->complete = true;
+    }
 }
 
 static err_t post_recv(void *arg, struct altcp_pcb *pcb, struct pbuf *p, err_t err) {
@@ -94,6 +99,7 @@ static err_t post_send_next_chunk(struct altcp_pcb *pcb, PostState *st) {
         return ERR_OK;
     }
 
+    bool queued_any = false;
     while (st->sent_offset < st->body_len) {
         size_t remaining = st->body_len - st->sent_offset;
         size_t chunk_len = remaining > POST_CHUNK_SIZE ? POST_CHUNK_SIZE : remaining;
@@ -104,12 +110,12 @@ static err_t post_send_next_chunk(struct altcp_pcb *pcb, PostState *st) {
                               TCP_WRITE_FLAG_COPY);
         if (e == ERR_OK) {
             st->sent_offset += chunk_len;
-            // Try to flush now; if link is busy it will queue.
-            altcp_output(pcb);
+            queued_any = true;
         } else if (e == ERR_MEM) {
             // No room right now—wait for ACK/poll to try again
-            // (Do not treat as error)
-            // printf("pause @ %u due to ERR_MEM\n", (unsigned)st->sent_offset);
+            if (queued_any) {
+                altcp_output(pcb);
+            }
             return ERR_OK;
         } else {
             // Fatal send error
@@ -119,6 +125,9 @@ static err_t post_send_next_chunk(struct altcp_pcb *pcb, PostState *st) {
         }
     }
 
+    if (queued_any) {
+        altcp_output(pcb);
+    }
     return ERR_OK;
 }
 
@@ -291,7 +300,7 @@ void HttpRequest::set_body_raw(const char* data, size_t len) {
     st_.body_len = body_.size();
     st_.ctype = "application/json";
 
-    printf("Body content: %.*s\n", (int)st_.body_len, st_.body);
+    printf("Body length: %zu bytes\n", st_.body_len);
 }
 
 void HttpRequest::set_body_binary(const uint8_t* data, size_t len) {
@@ -333,13 +342,14 @@ void HttpRequest::parse_response_data(const char *json, size_t len, ResponseData
 
     size_t value_len = (size_t)(end - start);
     printf("Parsed string value length: %zu\n", value_len);
-    if (value_len == 0) return;
 
-    // allocate memory for string + null terminator
+    // allocate memory for string + null terminator (allow empty "" OCR response as valid HTTP response)
     char *buf = (char *)malloc(value_len + 1);
     if (!buf) return;
 
-    memcpy(buf, start, value_len);
+    if (value_len > 0) {
+        memcpy(buf, start, value_len);
+    }
     buf[value_len] = '\0';
 
     out->y = buf;
@@ -361,51 +371,77 @@ void HttpRequest::set_dummy_image_data() { set_dummy_mnist_data(); }
 
 void HttpRequest::set_dummy_imu_data() { set_dummy_mnist_data(); }
 
-ResponseDataStr HttpRequest::get() {
-    // Implement GET request logic
-    ip_addr_t tmp;
-    err_t er = dns_gethostbyname(st_.host, &tmp, dns_found_cb, &st_);
+static void safe_close_pcb(PostState *st) {
+    if (!st || !st->pcb) return;
+    struct altcp_pcb *pcb = st->pcb;
+    st->pcb = nullptr;
+    altcp_arg(pcb, nullptr);
+    altcp_err(pcb, nullptr);
+    altcp_recv(pcb, nullptr);
+    altcp_sent(pcb, nullptr);
+    altcp_poll(pcb, nullptr, 0);
+    if (altcp_close(pcb) != ERR_OK) {
+        altcp_abort(pcb);
+    }
+}
 
+ResponseDataStr HttpRequest::get() {
     ResponseDataStr data{};
     data.status_ok = false;
     data.y = NULL;
 
+    ip_addr_t tmp;
+    cyw43_arch_lwip_begin();
+    err_t er = dns_gethostbyname(st_.host, &tmp, dns_found_cb, &st_);
     if (er == ERR_OK) {
         st_.addr = tmp;
         st_.resolved = true;
+    } else if (er != ERR_INPROGRESS) {
+        st_.result = er;
+        st_.resolved = true;
     }
+    cyw43_arch_lwip_end();
 
-    while (!st_.resolved) {
-        async_context_poll(this->ctx);
+    absolute_time_t dns_deadline = make_timeout_time_ms(10000);
+    while (!st_.resolved && !time_reached(dns_deadline)) {
         async_context_wait_for_work_ms(this->ctx, 50);
     }
 
-    if (ip_addr_isany_val(st_.addr)) {
+    if (!st_.resolved || ip_addr_isany_val(st_.addr)) {
         printf("DNS resolution failed (GET)\n");
         return data;
     }
 
+    cyw43_arch_lwip_begin();
     st_.pcb = altcp_new_ip_type(NULL, IPADDR_TYPE_ANY);
     if (!st_.pcb) {
+        cyw43_arch_lwip_end();
         printf("Failed to create PCB (GET)\n");
         return data;
     }
-    
+
     altcp_arg(st_.pcb, &st_);
     altcp_err(st_.pcb, post_err);
     altcp_recv(st_.pcb, post_recv);
 
     err_t ce = altcp_connect(st_.pcb, &st_.addr, st_.port, get_connected);
-    if (ce != ERR_OK) { 
+    if (ce != ERR_OK) {
         printf("altcp_connect failed: %d\n", ce);
-        altcp_abort(st_.pcb);
+        struct altcp_pcb *pcb = st_.pcb;
         st_.pcb = nullptr;
+        altcp_arg(pcb, nullptr);
+        altcp_abort(pcb);
+        cyw43_arch_lwip_end();
         return data;
     }
+    cyw43_arch_lwip_end();
 
-    while (!st_.complete) {
-        async_context_poll(this->ctx);
-        async_context_wait_for_work_ms(this->ctx, 100);
+    absolute_time_t io_deadline = make_timeout_time_ms(8000);
+    while (!st_.complete && !time_reached(io_deadline)) {
+        async_context_wait_for_work_ms(this->ctx, 50);
+    }
+    if (!st_.complete) {
+        st_.result = ERR_TIMEOUT;
     }
 
     // Strip headers
@@ -421,10 +457,10 @@ ResponseDataStr HttpRequest::get() {
             st_.resp->body[st_.resp->len] = '\0';
         }
     }
-    if (st_.pcb) {
-        altcp_close(st_.pcb);
-        st_.pcb = nullptr;
-    }
+
+    cyw43_arch_lwip_begin();
+    safe_close_pcb(&st_);
+    cyw43_arch_lwip_end();
 
     if (st_.result != 0) {
         printf("Failed: result=%d\n", st_.result);
@@ -437,53 +473,62 @@ ResponseDataStr HttpRequest::get() {
 }
 
 ResponseDataStr HttpRequest::post() {
-
-    ip_addr_t tmp;
-    // Pass `&st_` (PostState*), NOT `&state` (PostState**)
-    err_t er = dns_gethostbyname(st_.host, &tmp, dns_found_cb, &st_);
-
     ResponseDataStr data{};
     data.status_ok = false;
     data.y = NULL;
-    // data.y = 0.0f;
 
+    ip_addr_t tmp;
+    cyw43_arch_lwip_begin();
+    err_t er = dns_gethostbyname(st_.host, &tmp, dns_found_cb, &st_);
     if (er == ERR_OK) {
         st_.addr = tmp;
         st_.resolved = true;
+    } else if (er != ERR_INPROGRESS) {
+        st_.result = er;
+        st_.resolved = true;
     }
+    cyw43_arch_lwip_end();
 
-    while (!st_.resolved) {
-        async_context_poll(this->ctx);
+    absolute_time_t dns_deadline = make_timeout_time_ms(10000);
+    while (!st_.resolved && !time_reached(dns_deadline)) {
         async_context_wait_for_work_ms(this->ctx, 50);
     }
 
-    if (ip_addr_isany_val(st_.addr)) {
+    if (!st_.resolved || ip_addr_isany_val(st_.addr)) {
         printf("DNS resolution failed (POST)\n");
         return data;
     }
 
+    cyw43_arch_lwip_begin();
     st_.pcb = altcp_new_ip_type(NULL, IPADDR_TYPE_ANY);
     if (!st_.pcb) {
+        cyw43_arch_lwip_end();
         printf("Failed to create PCB (POST)\n");
         return data;
     }
 
-    // Pass pointer to PostState (not address-of the pointer)
     altcp_arg(st_.pcb, &st_);
     altcp_err(st_.pcb, post_err);
     altcp_recv(st_.pcb, post_recv);
 
     err_t ce = altcp_connect(st_.pcb, &st_.addr, st_.port, post_connected_by_chunk);
-    if (ce != ERR_OK) { 
+    if (ce != ERR_OK) {
         printf("altcp_connect failed: %d\n", ce);
-        altcp_abort(st_.pcb);
+        struct altcp_pcb *pcb = st_.pcb;
         st_.pcb = nullptr;
+        altcp_arg(pcb, nullptr);
+        altcp_abort(pcb);
+        cyw43_arch_lwip_end();
         return data;
     }
+    cyw43_arch_lwip_end();
 
-    while (!st_.complete) {
-        async_context_poll(this->ctx);
-        async_context_wait_for_work_ms(this->ctx, 100);
+    absolute_time_t io_deadline = make_timeout_time_ms(8000);
+    while (!st_.complete && !time_reached(io_deadline)) {
+        async_context_wait_for_work_ms(this->ctx, 50);
+    }
+    if (!st_.complete) {
+        st_.result = ERR_TIMEOUT;
     }
 
     // Strip headers
@@ -499,10 +544,10 @@ ResponseDataStr HttpRequest::post() {
             st_.resp->body[st_.resp->len] = '\0';
         }
     }
-    if (st_.pcb) {
-        altcp_close(st_.pcb);
-        st_.pcb = nullptr;
-    }
+
+    cyw43_arch_lwip_begin();
+    safe_close_pcb(&st_);
+    cyw43_arch_lwip_end();
 
     if (st_.result != 0) {
         printf("Failed: result=%d\n", st_.result);

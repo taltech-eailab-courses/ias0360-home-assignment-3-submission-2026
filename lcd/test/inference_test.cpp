@@ -88,19 +88,23 @@ int main(void) {
             printf("\n");
         }
         
-        memcpy(test_image_input, sample_data, byte_size);
-        
+        if (!ml_model.set_input_image(sample_data)) {
+            printf("Failed to set input image\n");
+            continue;
+        }
+
         absolute_time_t inference_start = get_absolute_time();
 
-        int result = ml_model.predict();
+        float confidence = 0.0f;
+        int result = ml_model.predict(&confidence);
 
         int64_t inference_time_us = absolute_time_diff_us(inference_start, get_absolute_time());
         float inference_time_ms = inference_time_us / 1000.0f;
 
-        if (result == NAN) {
+        if (result < 0) {
             printf("Failed to run inference\n");
         } else {
-            printf("Actual: %d, Predicted: %d\n", random, result);
+            printf("Actual: %d, Predicted: %d (conf=%.2f%%)\n", random, result, confidence * 100.0f);
             printf("Inference time: %.2f ms\n", inference_time_ms);
         }
 

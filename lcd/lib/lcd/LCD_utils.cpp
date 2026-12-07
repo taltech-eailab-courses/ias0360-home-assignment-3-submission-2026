@@ -71,6 +71,22 @@ void TextField::set_pixel(POINT tx, POINT ty) {
     }
 }
 
+void TextField::set_pixel_brush(POINT tx, POINT ty, int radius) {
+    if (binary_data_.empty()) return;
+
+    int cx = tx - x0_;
+    int cy = ty - y0_;
+    for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+            int x = cx + dx;
+            int y = cy + dy;
+            if (x >= 0 && x < box_w_ && y >= 0 && y < box_h_) {
+                binary_data_[y * box_w_ + x] = 1;
+            }
+        }
+    }
+}
+
 bool TextField::is_box_touched(int tx, int ty) {
     return (tx >= x0_ && tx < x1_ &&
             ty >= y0_ && ty < y1_);

@@ -23,13 +23,17 @@
 #define CLEAR_BUTTON_Y0 (LCD_H - BUTTON_H - 10)
 #define LOGIN_BUTTON_X0 (LCD_W / 2 + 20)
 #define LOGIN_BUTTON_Y0 (LCD_H - BUTTON_H - 10)
+#define DEMO_BUTTON_W 84
+#define DEMO_BUTTON_X0 (LOGIN_BUTTON_X0 + BUTTON_W + 10)
+#define DEMO_BUTTON_Y0 LOGIN_BUTTON_Y0
 
 #define CORE1_EXIT_FLAG 0xDEAD
 #define MULTICORE_RUN_INFERENCE_FLAG 123
+#define MULTICORE_DEMO_LOGIN_FLAG 456
 
 
 
-#define FIRST_FOUR_DIGIT_STUDENT_CODE "2514"
+#define FIRST_FOUR_DIGIT_STUDENT_CODE "2627"
 
 typedef struct{
 	uint8_t InputData[INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE]; // 784 uint8_t array
@@ -38,7 +42,8 @@ typedef struct{
 } UserInput_t;
 
 typedef struct{
-	State state;
+	volatile State state;
+	volatile bool result_ready;
 	UserInput_t UserInputs[DIGIT_INPUT_COUNT]; // 4 inputs
 } DigitInference_t;
 
