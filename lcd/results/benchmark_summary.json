@@ -1,0 +1,199 @@
+{
+  "source": "Physical Pico W reading the same real handwritten HELLO image from SD; laptop captures USB only",
+  "runs": 36,
+  "image_unchanged": true,
+  "summary": [
+    {
+      "chunk_bytes": 256,
+      "delay_ms": 0,
+      "packets_per_upload": 43,
+      "mean_ms": 10001.527666666667,
+      "min_ms": 9051.462,
+      "max_ms": 11540.883,
+      "failed_requests": 0,
+      "attempted_requests": 129,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 256,
+      "delay_ms": 20,
+      "packets_per_upload": 43,
+      "mean_ms": 11922.733,
+      "min_ms": 9903.47,
+      "max_ms": 15682.563,
+      "failed_requests": 0,
+      "attempted_requests": 129,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 256,
+      "delay_ms": 100,
+      "packets_per_upload": 43,
+      "mean_ms": 13054.047666666667,
+      "min_ms": 13000.976,
+      "max_ms": 13099.622,
+      "failed_requests": 0,
+      "attempted_requests": 129,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 512,
+      "delay_ms": 0,
+      "packets_per_upload": 22,
+      "mean_ms": 6655.638666666667,
+      "min_ms": 6550.946,
+      "max_ms": 6791.722,
+      "failed_requests": 0,
+      "attempted_requests": 66,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 512,
+      "delay_ms": 20,
+      "packets_per_upload": 22,
+      "mean_ms": 7812.387,
+      "min_ms": 6431.912,
+      "max_ms": 9945.054,
+      "failed_requests": 0,
+      "attempted_requests": 66,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 512,
+      "delay_ms": 100,
+      "packets_per_upload": 22,
+      "mean_ms": 8710.742666666667,
+      "min_ms": 8678.089,
+      "max_ms": 8761.819,
+      "failed_requests": 0,
+      "attempted_requests": 66,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 1024,
+      "delay_ms": 0,
+      "packets_per_upload": 11,
+      "mean_ms": 3451.1150000000002,
+      "min_ms": 3437.632,
+      "max_ms": 3463.241,
+      "failed_requests": 0,
+      "attempted_requests": 33,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 1024,
+      "delay_ms": 20,
+      "packets_per_upload": 11,
+      "mean_ms": 3337.9983333333334,
+      "min_ms": 3272.511,
+      "max_ms": 3405.866,
+      "failed_requests": 0,
+      "attempted_requests": 33,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 1024,
+      "delay_ms": 100,
+      "packets_per_upload": 11,
+      "mean_ms": 4520.215666666667,
+      "min_ms": 4382.526,
+      "max_ms": 4702.094,
+      "failed_requests": 0,
+      "attempted_requests": 33,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 2048,
+      "delay_ms": 0,
+      "packets_per_upload": 6,
+      "mean_ms": 2530.2,
+      "min_ms": 2429.381,
+      "max_ms": 2626.111,
+      "failed_requests": 0,
+      "attempted_requests": 18,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 2048,
+      "delay_ms": 20,
+      "packets_per_upload": 6,
+      "mean_ms": 2678.2796666666663,
+      "min_ms": 2551.274,
+      "max_ms": 2839.046,
+      "failed_requests": 0,
+      "attempted_requests": 18,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    },
+    {
+      "chunk_bytes": 2048,
+      "delay_ms": 100,
+      "packets_per_upload": 6,
+      "mean_ms": 4689.701,
+      "min_ms": 2963.625,
+      "max_ms": 7922.673,
+      "failed_requests": 0,
+      "attempted_requests": 18,
+      "completed_uploads": 3,
+      "ocr_results": [
+        "HELLO",
+        "HELLO",
+        "HELLO"
+      ]
+    }
+  ]
+}

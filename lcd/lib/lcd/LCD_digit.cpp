@@ -10,6 +10,8 @@ static DigitInference_t* inference;
 static TextField text_fields[DIGIT_INPUT_COUNT];
 static Button* login_button;
 static Button* clear_button;
+static bool sample_test=false, batch_submitted=false;
+static int sample_start=0, sample_recorded=0;
 
 TP_DEV sTP_DEV;
 TP_DRAW sTP_Draw;
@@ -63,7 +65,7 @@ void reset_user_input(UserInput_t* input, int index)
     if (input != NULL) {
         memset(input->InputData, 0, sizeof(input->InputData));
         input->PredictedDigit = -1;
-        char digit = FIRST_FOUR_DIGIT_STUDENT_CODE[index];
+        char digit = sample_test ? (sample_start+index<50 ? '0'+(sample_start+index)%10 : '-') : FIRST_FOUR_DIGIT_STUDENT_CODE[index];
         input->ExpectedDigit = digit; // set expected digit
     }
 }
@@ -72,17 +74,22 @@ void reset_user_input(UserInput_t* input, int index)
 void on_login_button_pressed(void)
 {
     if (prevent_interaction()) return;
+    if(sample_test && (batch_submitted || sample_recorded>=50))return;
 
     printf("Start processing.\r\n");
     // TODO: Apply any preprocessing steps to the input data before sending the HTTP request.
     for (int i=0; i<DIGIT_INPUT_COUNT; i++) {
         printf("Input %d:\n", i);
-        text_fields[i].print_data();
-        
-        TP_display_input(INPUT_IMAGE_SIZE, INPUT_IMAGE_SIZE, inference->UserInputs[i].InputData);
+        const uint8_t* source = text_fields[i].data();
+        for(int y=0;y<28;y++) for(int x=0;x<28;x++) {
+            unsigned sum=0;
+            for(int dy=0;dy<3;dy++)for(int dx=0;dx<3;dx++)sum+=source[(3*y+dy)*BOX_SIZE+3*x+dx];
+            inference->UserInputs[i].InputData[y*28+x]=255*sum/9;
+        }
     }
 
-    // Send a http request
+    inference->state = PROCESSING;
+    // Hand the completed local model input to Core 0.
     multicore_fifo_push_blocking(MULTICORE_RUN_INFERENCE_FLAG);
 }
 
@@ -98,11 +105,13 @@ void reset_display(void) {
         text_fields[i].draw_box();
     }
     draw_expected_input();
+    if(sample_test){char message[64];snprintf(message,sizeof(message),"REAL SAMPLES: %d/50 - draw Expected digits",sample_recorded);GUI_DisString_EN(12,82,message,&Font16,WHITE,BLACK);}
 }
 
 void on_clear_button_pressed(void)
 {
     if (prevent_interaction()) return;
+    if(sample_test){if(sample_recorded>=50)return;sample_start=sample_recorded;batch_submitted=false;}
 
 
     // NEW: also clear the shadow buffer that mirrors what's drawn
@@ -112,6 +121,20 @@ void on_clear_button_pressed(void)
     }
     inference->state = DEFAULT;
     reset_display();
+}
+
+void Digit_TestBegin(void){
+    sample_test=true;sample_start=sample_recorded=0;batch_submitted=false;
+    delete login_button;
+    login_button=new Button(LOGIN_BUTTON_X0,LOGIN_BUTTON_Y0,BUTTON_W,BUTTON_H,"TEST",DOT_PIXEL_2X2,BLUE,WHITE,24,15);
+    login_button->set_callback(on_login_button_pressed);
+    on_clear_button_pressed();
+}
+void Digit_TestFinish(int recorded){
+    sample_recorded=recorded;batch_submitted=true;
+    GUI_DrawRectangle(0,78,LCD_W-1,103,WHITE,DRAW_FULL,DOT_PIXEL_1X1);
+    char message[64];snprintf(message,sizeof(message),recorded>=50?"50/50 SAVED. Test complete.":"Saved %d/50. CLEAR for next drawings.",recorded);
+    GUI_DisString_EN(12,82,message,&Font16,WHITE,BLACK);
 }
 
 

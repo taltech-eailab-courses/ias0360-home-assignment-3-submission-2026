@@ -1,0 +1,70 @@
+{
+  "total": 50,
+  "correct": 42,
+  "accuracy_percent": 84.0,
+  "mean_latency_ms": 159.48638,
+  "median_latency_ms": 159.5165,
+  "min_latency_ms": 159.188,
+  "max_latency_ms": 159.765,
+  "unique_images": 50,
+  "all_50_pixel_arrays_valid": true,
+  "completion_marker_found": true,
+  "errors": [
+    {
+      "sample": 2,
+      "expected": 1,
+      "predicted": 4,
+      "latency_us": 159546,
+      "correct": 0
+    },
+    {
+      "sample": 18,
+      "expected": 7,
+      "predicted": 1,
+      "latency_us": 159470,
+      "correct": 0
+    },
+    {
+      "sample": 20,
+      "expected": 9,
+      "predicted": 3,
+      "latency_us": 159551,
+      "correct": 0
+    },
+    {
+      "sample": 32,
+      "expected": 1,
+      "predicted": 7,
+      "latency_us": 159488,
+      "correct": 0
+    },
+    {
+      "sample": 40,
+      "expected": 9,
+      "predicted": 4,
+      "latency_us": 159508,
+      "correct": 0
+    },
+    {
+      "sample": 42,
+      "expected": 1,
+      "predicted": 4,
+      "latency_us": 159361,
+      "correct": 0
+    },
+    {
+      "sample": 48,
+      "expected": 7,
+      "predicted": 2,
+      "latency_us": 159536,
+      "correct": 0
+    },
+    {
+      "sample": 50,
+      "expected": 9,
+      "predicted": 3,
+      "latency_us": 159676,
+      "correct": 0
+    }
+  ]
+}

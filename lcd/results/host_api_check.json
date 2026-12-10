@@ -1,0 +1,29 @@
+{
+  "source": "Laptop HTTP check with supplied image; NOT a Pico or real handwriting experiment",
+  "results": [
+    {
+      "size": 256,
+      "packets": 43,
+      "result": "OcR.",
+      "host_total_ms": 953
+    },
+    {
+      "size": 512,
+      "packets": 22,
+      "result": "OcR.",
+      "host_total_ms": 422
+    },
+    {
+      "size": 1024,
+      "packets": 11,
+      "result": "OcR.",
+      "host_total_ms": 406
+    },
+    {
+      "size": 2048,
+      "packets": 6,
+      "result": "OcR.",
+      "host_total_ms": 313
+    }
+  ]
+}

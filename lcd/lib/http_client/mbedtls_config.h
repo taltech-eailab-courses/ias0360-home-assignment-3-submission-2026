@@ -8,8 +8,8 @@
 #define MBEDTLS_ENTROPY_HARDWARE_ALT
 
 #define MBEDTLS_SSL_OUT_CONTENT_LEN    4096
-#define MBEDTLS_SSL_IN_CONTENT_LEN     4096
-#define MBEDTLS_SSL_MAX_CONTENT_LEN    4096
+#define MBEDTLS_SSL_IN_CONTENT_LEN     8192
+#define MBEDTLS_SSL_MAX_CONTENT_LEN    8192
 
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 /* Enable time support required by lwIP TLS shim; we can still skip strict validation at runtime if needed */

@@ -67,7 +67,11 @@ void TextField::set_pixel(POINT tx, POINT ty) {
     int x = tx - x0_;
     int y = ty - y0_;
     if (x >= 0 && x < box_w_ && y >= 0 && y < box_h_) {
-        binary_data_[y * box_w_ + x] = 1;
+        // Mirror the existing five-pixel LCD brush in the model input.
+        for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++) {
+            int px=x+dx,py=y+dy;
+            if(px>=0&&px<box_w_&&py>=0&&py<box_h_)binary_data_[py*box_w_+px]=1;
+        }
     }
 }
 

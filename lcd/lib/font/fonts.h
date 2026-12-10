@@ -36,8 +36,8 @@
   */
 
 /* Define to prevent recursive inclusion -------------------------------------*/
-#ifndef __FONTS_H
-#define __FONTS_H
+#ifndef TFLITE_INFERENCE_TEST_FONT_H_
+#define TFLITE_INFERENCE_TEST_FONT_H_
 
 /* Max size of bitmap will based on a font24 (17x24) */
 #define MAX_HEIGHT_FONT         24
@@ -69,7 +69,7 @@ extern sFONT Font8;
 }
 #endif
   
-#endif /* __FONTS_H */
+#endif /* __FONTS_H */ // TFLITE_INFERENCE_TEST_FONT_H_
  
 
 /************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/

@@ -42,15 +42,15 @@
 #define LWIP_RAW                    1
 #define TCP_WND                     (8 * TCP_MSS)
 #define TCP_MSS                     1460
-#define TCP_SND_BUF                 (6 * TCP_MSS)
+#define TCP_SND_BUF                 (8 * TCP_MSS)
 #define TCP_SND_QUEUELEN            ((4 * (TCP_SND_BUF) + (TCP_MSS - 1)) / (TCP_MSS))
 #define LWIP_NETIF_STATUS_CALLBACK  1
 #define LWIP_NETIF_LINK_CALLBACK    1
 #define LWIP_NETIF_HOSTNAME         1
 #define LWIP_NETCONN                0
-#define MEM_STATS                   0
-#define SYS_STATS                   0
-#define MEMP_STATS                  0
+#define MEM_STATS                   1
+#define SYS_STATS                   1
+#define MEMP_STATS                  1
 #define LINK_STATS                  0
 // #define ETH_PAD_SIZE                2
 #define LWIP_CHKSUM_ALGORITHM       3
@@ -61,7 +61,7 @@
 #define LWIP_DNS                    1
 #define LWIP_SNTP                   1
 #define SNTP_SERVER_DNS             1
-#define LWIP_TCP_KEEPALIVE          1
+#define LWIP_TCP_KEEPALIVE          0
 #define LWIP_NETIF_TX_SINGLE_PBUF   0
 // Core locking not used with NO_SYS=1
 #define DHCP_DOES_ARP_CHECK         0

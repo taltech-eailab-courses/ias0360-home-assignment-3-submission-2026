@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>  
 #include <stdio.h>
+#include "touch_filter.h"
+static TouchFilter touch_filter;
 
 TP_DEV* pTP_DEV;
 TP_DRAW* pTP_Draw;
@@ -51,16 +53,16 @@ TP_Read_ADC_Average(uint8_t Channel_Cmd)
     uint8_t i, j;
     uint16_t Read_Buff[READ_TIMES];
     uint16_t Read_Sum = 0, Read_Temp = 0;
-    //LCD SPI speed = 3 MHz
-    spi_set_baudrate(SPI_PORT, 3000000);
+    // Conservative touch ADC clock; display speed is restored afterwards.
+    spi_set_baudrate(SPI_PORT, 1000000);
     //Read and save multiple samples
     for (i = 0; i < READ_TIMES; i++)
     {
         Read_Buff[i] = TP_Read_ADC(Channel_Cmd);
         Driver_Delay_us(200);
     }
-    //LCD SPI speed = 18 MHz
-    spi_set_baudrate(SPI_PORT, 18000000);
+    // Restore the display clock.
+    spi_set_baudrate(SPI_PORT, 5000000);
     //Sort from small to large
     for (i = 0; i < READ_TIMES - 1; i++)
     {
@@ -119,17 +121,21 @@ static bool TP_Read_TwiceADC(uint16_t *pXCh_Adc, uint16_t *pYCh_Adc)
 
 uint8_t TP_Scan(uint8_t chCoordType)
 {
+    // A previous valid position must never be replayed as a new ADC reading.
+    int valid_sample = 0;
+    DEV_Digital_Write(LCD_CS_PIN, 1);
     //In X, Y coordinate measurement, IRQ is disabled and output is low
     if (!DEV_Digital_Read(TP_IRQ_PIN))
     { //Press the button to press
         //Read the physical coordinates
         if (chCoordType)
         {
-            TP_Read_TwiceADC(&pTP_DEV->Xpoint, &pTP_DEV->Ypoint);
+            valid_sample = TP_Read_TwiceADC(&pTP_DEV->Xpoint, &pTP_DEV->Ypoint);
             //Read the screen coordinates
         }
         else if (TP_Read_TwiceADC(&pTP_DEV->Xpoint, &pTP_DEV->Ypoint))
         {
+            valid_sample = 1;
 
             if (LCD_2_8 == id)
             {
@@ -178,6 +184,16 @@ uint8_t TP_Scan(uint8_t chCoordType)
                 // DEBUG("( x , y ) = %d,%d\r\n",pTP_Draw->Xpoint,pTP_Draw->Ypoint);
             }
         }
+        int still_down = !DEV_Digital_Read(TP_IRQ_PIN);
+        if(chCoordType) {
+            if(!valid_sample || !still_down){pTP_DEV->chStatus &= ~TP_PRESS_DOWN;return 0;}
+        } else {
+            int x=pTP_Draw->Xpoint,y=pTP_Draw->Ypoint;
+            int in_bounds=x<LCD_W && y<LCD_H;
+            if(!touch_accept(&touch_filter,x,y,valid_sample && in_bounds,still_down)){
+                pTP_DEV->chStatus &= ~TP_PRESS_DOWN;return 0;
+            }
+        }
         if (0 == (pTP_DEV->chStatus & TP_PRESS_DOWN))
         { //Not being pressed
             pTP_DEV->chStatus = TP_PRESS_DOWN | TP_PRESSED;
@@ -187,6 +203,7 @@ uint8_t TP_Scan(uint8_t chCoordType)
     }
     else
     {
+        touch_accept(&touch_filter,0,0,0,0);
         if (pTP_DEV->chStatus & TP_PRESS_DOWN)
         {                                  //0x80
             pTP_DEV->chStatus &= ~(1 << 7); //0x00
@@ -290,6 +307,8 @@ void TP_DrawHeader(void)
 
 void TP_Init(LCD_SCAN_DIR Lcd_ScanDir, TP_DEV* tp_dev, TP_DRAW* tp_draw)
 {
+    gpio_pull_up(TP_IRQ_PIN);
+    memset(&touch_filter,0,sizeof(touch_filter));
 
     DEV_Digital_Write(TP_CS_PIN, 1);
 

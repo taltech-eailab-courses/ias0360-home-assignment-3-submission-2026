@@ -6,7 +6,7 @@
 #include "LCD_Touch.h"
 
 #define IGNORE_INTERVAL_MS 200
-#define DIGIT_INPUT_COUNT 4
+#define DIGIT_INPUT_COUNT 3
 #define SPACE_BETWEEN_BOXES 10
 #define BORDER_THICKNESS 2
 #define BOX_SIZE 84
@@ -29,7 +29,7 @@
 
 
 
-#define FIRST_FOUR_DIGIT_STUDENT_CODE "2514"
+#define FIRST_FOUR_DIGIT_STUDENT_CODE "253"
 
 typedef struct{
 	uint8_t InputData[INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE]; // 784 uint8_t array
@@ -47,5 +47,7 @@ void TP_DrawDigitBoard(void);
 void TP_DrawSuccess(void);
 void TP_DrawPredictedResult(void);
 void Digit_Init(LCD_SCAN_DIR Lcd_ScanDir, DigitInference_t* _inference);
+void Digit_TestBegin(void);
+void Digit_TestFinish(int recorded);
 
 #endif

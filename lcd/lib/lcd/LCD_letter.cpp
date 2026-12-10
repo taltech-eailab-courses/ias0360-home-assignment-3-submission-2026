@@ -59,7 +59,17 @@ void on_send_button_pressed(void)
 {
     if (prevent_interaction()) return;
     // TODO: Apply any preprocessing steps to the input data before sending the HTTP request.
-    text_field->print_data();
+    const uint8_t* source=text_field->data();
+    for(int y=0;y<RESULT_H;y++)for(int x=0;x<RESULT_W;x++) {
+        // TextField allocates BOX_W x BOX_H, including its margins.
+        // Resample its actual row stride; DATA_SIZE_W is not that stride.
+        int sx0=x*BOX_W/RESULT_W,sx1=(x+1)*BOX_W/RESULT_W;
+        int sy0=y*BOX_H/RESULT_H,sy1=(y+1)*BOX_H/RESULT_H;
+        unsigned sum=0,count=0;
+        for(int sy=sy0;sy<sy1;sy++)for(int sx=sx0;sx<sx1;sx++){sum+=source[sy*BOX_W+sx];count++;}
+        inference->data[y*RESULT_W+x]=255-255*sum/count;
+    }
+    inference->state = PROCESSING;
     printf("start processing.\r\n");
 
     // Trigger a http request

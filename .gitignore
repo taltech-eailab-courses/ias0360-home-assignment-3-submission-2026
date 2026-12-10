@@ -1,5 +1,12 @@
-
-.tmp/
-.DS_Store
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
 build/
-build_*/
+.build-submit/
+CMakeFiles/
+CMakeCache.txt
+*.pid

@@ -1,0 +1,9 @@
+* text=auto
+*.pb binary
+*.tflite binary
+*.h5 binary
+*.npz binary
+*.npy binary
+*.png binary
+*.bin binary
+*.pdf binary

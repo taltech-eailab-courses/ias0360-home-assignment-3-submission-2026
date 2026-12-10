@@ -1,0 +1,7 @@
+{
+  "source": "Home_Assignment_2_253427IACM.zip",
+  "member": "lab_2_4/lcd/model.tflite",
+  "bytes": 19064,
+  "sha256": "cd280020ed594976201eebf9ca94ef1c1ed90944e9fdf25a765c4efd0cb67af9",
+  "note": "Own pruned and integer-quantized model from Home Assignment 2, not the course ONNX server model."
+}

@@ -1,0 +1,482 @@
+add_library(pico-tflmicro STATIC)
+
+target_include_directories(pico-tflmicro
+  PUBLIC
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/ruy
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/gemmlowp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/kissfft
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include
+)
+
+target_compile_definitions(
+  pico-tflmicro
+  PUBLIC
+  COMPILE_DEFINITIONS TF_LITE_DISABLE_X86_NEON=1
+  COMPILE_DEFINITIONS TF_LITE_STATIC_MEMORY=1
+  COMPILE_DEFINITIONS TF_LITE_USE_CTIME=1
+  COMPILE_DEFINITIONS CMSIS_NN=1
+  COMPILE_DEFINITIONS ARDUINO=1
+  COMPILE_DEFINITIONS TFLITE_USE_CTIME=1
+)
+
+set_target_properties(
+  pico-tflmicro
+  PROPERTIES
+  COMPILE_FLAGS -Os
+  COMPILE_FLAGS -fno-rtti
+  COMPILE_FLAGS -fno-exceptions
+  COMPILE_FLAGS -fno-threadsafe-statics
+  COMPILE_FLAGS -nostdlib
+)
+
+target_link_libraries(
+  pico-tflmicro
+  pico_stdlib
+  pico_multicore
+)
+
+target_sources(pico-tflmicro
+  PRIVATE
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/reshape_common.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/builtin_op_data.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/builtin_ops.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/c/builtin_op_data.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/c/c_api_types.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/c/common.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/context_util.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/api/error_reporter.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/api/error_reporter.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/api/flatbuffer_conversions.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/api/flatbuffer_conversions.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/api/tensor_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/api/tensor_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/c/builtin_op_data.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/c/c_api_types.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/c/common.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/c/common.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/core/macros.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/common.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/common.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/compatibility.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/cppmath.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/max.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/min.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/optimized/neon_check.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/portable_tensor.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/portable_tensor_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/portable_tensor_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/quantization_util.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/quantization_util.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/add.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/add_n.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/arg_min_max.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/batch_matmul.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/batch_to_space_nd.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/binary_function.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/broadcast_args.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/broadcast_to.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/ceil.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/comparisons.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/comparisons.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/concatenation.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/cumsum.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/depth_to_space.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/depthwiseconv_float.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/depthwiseconv_uint8.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/dequantize.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/div.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/elu.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/exp.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/fill.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/floor.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/floor_div.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/floor_mod.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/fully_connected.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/hard_swish.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/add.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/depthwise_conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/fully_connected.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/l2normalization.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/logistic.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/mean.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/mul.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/pooling.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/tanh.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/integer_ops/transpose_conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/l2normalization.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/leaky_relu.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/log_softmax.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/logistic.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/lstm_cell.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/maximum_minimum.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/mul.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/neg.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/pad.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/pooling.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/portable_tensor_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/portable_tensor_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/portable_tensor_utils_impl.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/prelu.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/process_broadcast_shapes.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/quantize.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/reduce.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/requantize.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/resize_bilinear.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/resize_nearest_neighbor.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/round.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/select.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/slice.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/softmax.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/space_to_batch_nd.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/space_to_depth.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/strided_slice.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/sub.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/tanh.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/transpose.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/reference/transpose_conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/runtime_shape.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/runtime_shape.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/strided_slice_logic.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/tensor_ctypes.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/tensor_ctypes.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/tensor_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/internal/types.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/kernel_util.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/kernel_util.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/op_macros.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/kernels/padding.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/ibuffer_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/persistent_arena_buffer_allocator.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/persistent_arena_buffer_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/recording_single_arena_buffer_allocator.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/recording_single_arena_buffer_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/benchmarks/micro_benchmark.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/compatibility.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/debug_log.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/debug_log.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/fake_micro_context.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/fake_micro_context.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/flatbuffer_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/flatbuffer_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/activation_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/activations.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/add.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/circular_buffer.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/circular_buffer_flexbuffers_generated_data.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/cmsis_nn/conv.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/cmsis_nn/fully_connected.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/cmsis_nn/pooling.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/cmsis_nn/softmax.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/conv_common.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/conv_test.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/depthwise_conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/dequantize.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/detection_postprocess_flexbuffers_generated_data.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/ethosu.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/fully_connected.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/fully_connected_common.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/hard_swish.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/kernel_runner.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/kernel_util.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/kernel_util.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/leaky_relu.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/logical.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/logistic.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/lstm_eval.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/lstm_eval_test.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/lstm_shared.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/micro_ops.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/micro_tensor_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/micro_tensor_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/mul.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/pad.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/pooling.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/pooling_common.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/prelu.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/quantize.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/reduce.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/reshape.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/reshape.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/softmax.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/softmax_common.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/strided_slice.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/sub.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/svdf.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/transpose_conv.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/kernels/unidirectional_sequence_lstm.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_helpers.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_helpers.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/greedy_memory_planner.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/greedy_memory_planner.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/linear_memory_planner.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/linear_memory_planner.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/memory_plan_struct.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/micro_memory_planner.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/non_persistent_buffer_planner_shim.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/memory_planner/non_persistent_buffer_planner_shim.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_allocation_info.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_allocation_info.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_allocator.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_arena_constants.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_common.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_context.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_context.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_graph.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_interpreter.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_interpreter.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_interpreter_context.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_interpreter_context.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_interpreter_graph.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_interpreter_graph.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_log.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_log.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_mutable_op_resolver.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_op_resolver.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_op_resolver.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_profiler.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_profiler.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_profiler_interface.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_resource_variable.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_resource_variable.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_time.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_time.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/micro_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/mock_micro_graph.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/mock_micro_graph.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/recording_micro_allocator.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/recording_micro_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/recording_micro_interpreter.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/system_setup.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/system_setup.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/test_helper_custom_ops.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/test_helper_custom_ops.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/test_helpers.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/test_helpers.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/testing/micro_test.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/tflite_bridge/flatbuffer_conversions_bridge.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/tflite_bridge/flatbuffer_conversions_bridge.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/tflite_bridge/micro_error_reporter.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/micro/tflite_bridge/micro_error_reporter.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/portable_type_to_tflitetype.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/schema/schema_generated.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/schema/schema_utils.cpp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/tensorflow/lite/schema/schema_utils.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cachel1_armv7.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_armcc.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_armclang.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_armclang_ltm.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_compiler.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_gcc.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_iccarm.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_tiarmclang.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/cmsis_version.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_armv81mml.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_armv8mbl.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_armv8mml.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm0.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm0plus.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm1.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm23.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm3.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm33.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm35p.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm4.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm55.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm7.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_cm85.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_sc000.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_sc300.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/core_starmc1.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/mpu_armv7.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/mpu_armv8.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/pac_armv81.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/pmu_armv8.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include/tz_context.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include/Internal/arm_nn_compiler.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include/arm_nn_math_types.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include/arm_nn_tables.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include/arm_nn_types.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include/arm_nnfunctions.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include/arm_nnsupportfunctions.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ActivationFunctions/arm_nn_activation_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ActivationFunctions/arm_relu6_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ActivationFunctions/arm_relu_q15.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ActivationFunctions/arm_relu_q7.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/BasicMathFunctions/arm_elementwise_add_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/BasicMathFunctions/arm_elementwise_add_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/BasicMathFunctions/arm_elementwise_mul_acc_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/BasicMathFunctions/arm_elementwise_mul_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/BasicMathFunctions/arm_elementwise_mul_s16_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/BasicMathFunctions/arm_elementwise_mul_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConcatenationFunctions/arm_concatenation_s8_w.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConcatenationFunctions/arm_concatenation_s8_x.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConcatenationFunctions/arm_concatenation_s8_y.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConcatenationFunctions/arm_concatenation_s8_z.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_1_x_n_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_1x1_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_1x1_s4_fast.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_1x1_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_1x1_s8_fast.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_fast_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_get_buffer_sizes_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_get_buffer_sizes_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_get_buffer_sizes_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_wrapper_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_wrapper_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_convolve_wrapper_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_3x3_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_fast_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_get_buffer_sizes_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_get_buffer_sizes_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_get_buffer_sizes_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_s4_opt.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_s8_opt.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_wrapper_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_wrapper_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_depthwise_conv_wrapper_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_nn_depthwise_conv_s8_core.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_nn_mat_mult_kernel_row_offset_s8_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_nn_mat_mult_kernel_s4_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_nn_mat_mult_kernel_s8_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_nn_mat_mult_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_transpose_conv_get_buffer_sizes_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ConvolutionFunctions/arm_transpose_conv_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/FullyConnectedFunctions/arm_fully_connected_get_buffer_sizes_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/FullyConnectedFunctions/arm_fully_connected_get_buffer_sizes_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/FullyConnectedFunctions/arm_fully_connected_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/FullyConnectedFunctions/arm_fully_connected_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/FullyConnectedFunctions/arm_fully_connected_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/FullyConnectedFunctions/arm_vector_sum_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/LSTMFunctions/arm_lstm_unidirectional_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_depthwise_conv_nt_t_padded_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_depthwise_conv_nt_t_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_depthwise_conv_nt_t_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_lstm_calculate_gate_s8_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_lstm_step_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_mat_mul_core_1x_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_mat_mul_core_4x_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_mat_mul_kernel_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_mat_mult_nt_t_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_mat_mult_nt_t_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_mat_mult_nt_t_s8_s32.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_vec_mat_mul_result_acc_s8_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_vec_mat_mult_t_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_vec_mat_mult_t_s4.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_vec_mat_mult_t_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nn_vec_mat_mult_t_svdf_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_nntables.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_q7_to_q15_with_offset.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/NNSupportFunctions/arm_s8_to_s16_unordered_with_offset.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/PoolingFunctions/arm_avgpool_get_buffer_sizes_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/PoolingFunctions/arm_avgpool_get_buffer_sizes_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/PoolingFunctions/arm_avgpool_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/PoolingFunctions/arm_avgpool_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/PoolingFunctions/arm_max_pool_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/PoolingFunctions/arm_max_pool_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/ReshapeFunctions/arm_reshape_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SVDFunctions/arm_svdf_get_buffer_sizes_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SVDFunctions/arm_svdf_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SVDFunctions/arm_svdf_state_s16_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SoftmaxFunctions/arm_nn_softmax_common_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SoftmaxFunctions/arm_softmax_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SoftmaxFunctions/arm_softmax_s8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SoftmaxFunctions/arm_softmax_s8_s16.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Source/SoftmaxFunctions/arm_softmax_u8.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/array.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/base.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/buffer.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/buffer_ref.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/code_generator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/code_generators.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/default_allocator.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/detached_buffer.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/file_manager.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/flatbuffer_builder.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/flatbuffers.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/flex_flat_util.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/flexbuffers.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/grpc.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/hash.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/idl.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/minireflect.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/reflection.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/reflection_generated.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/registry.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/stl_emulation.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/string.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/struct.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/table.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/util.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/vector.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/vector_downward.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include/flatbuffers/verifier.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/gemmlowp/fixedpoint/fixedpoint.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/gemmlowp/fixedpoint/fixedpoint_neon.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/gemmlowp/fixedpoint/fixedpoint_sse.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/gemmlowp/internal/detect_platform.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/kissfft/_kiss_fft_guts.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/kissfft/kiss_fft.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/kissfft/kiss_fft.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/kissfft/tools/kiss_fftr.c
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/kissfft/tools/kiss_fftr.h
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/ruy/ruy/profiler/instrumentation.h
+
+)
+
+add_library(pico-tflmicro_test STATIC)
+
+target_include_directories(pico-tflmicro_test
+  PUBLIC
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/ruy
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/gemmlowp
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/kissfft
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis/CMSIS/Core/Include
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/flatbuffers/include
+  ${ROOT}/lab_2_4/pico_sw/lcd/lib/pico-tflmicro/src/third_party/cmsis_nn/Include
+)
+
+target_compile_definitions(
+  pico-tflmicro_test
+  PUBLIC
+  COMPILE_DEFINITIONS TF_LITE_DISABLE_X86_NEON=1
+  COMPILE_DEFINITIONS TF_LITE_STATIC_MEMORY=1
+  COMPILE_DEFINITIONS CMSIS_NN=1
+)
+
+set_target_properties(
+  pico-tflmicro_test
+  PROPERTIES
+  COMPILE_FLAGS -fno-rtti
+  COMPILE_FLAGS -fno-exceptions
+  COMPILE_FLAGS -fno-threadsafe-statics
+  COMPILE_FLAGS -nostdlib
+)
+
+target_link_libraries(
+  pico-tflmicro_test
+  pico_stdlib
+  pico_multicore
+)
+

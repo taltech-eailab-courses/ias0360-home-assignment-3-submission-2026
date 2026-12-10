@@ -1,0 +1,18 @@
+{
+  "application1": {
+    "bytes": 400760,
+    "flash_limit_bytes": 1310720,
+    "vector_address": "0x10000100",
+    "initial_sp": "0x20042000",
+    "reset_handler": "0x100001f7",
+    "combined_uf2_matches_bin": true
+  },
+  "application2": {
+    "bytes": 650284,
+    "flash_limit_bytes": 786432,
+    "vector_address": "0x10140000",
+    "initial_sp": "0x20042000",
+    "reset_handler": "0x101400f7",
+    "combined_uf2_matches_bin": true
+  }
+}

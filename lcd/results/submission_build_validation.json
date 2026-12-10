@@ -1,0 +1,21 @@
+{
+  "application1": {
+    "bytes": 241680,
+    "fits_flash_region": true,
+    "combined_uf2_matches_bin": true
+  },
+  "application2": {
+    "bytes": 545616,
+    "fits_flash_region": true,
+    "combined_uf2_matches_bin": true
+  },
+  "checked_on": "2026-12-10",
+  "scope": "Fresh compilation after adapting repository paths; original physical experiments are recorded separately under results",
+  "sdk": "2.2.0",
+  "targets": [
+    "application1",
+    "application2",
+    "digit_recognition_test",
+    "letter_recognition_test"
+  ]
+}

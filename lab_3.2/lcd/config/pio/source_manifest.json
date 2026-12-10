@@ -1,0 +1,6 @@
+{
+  "sdk_version": "2.2.0",
+  "cyw43_pio_source_sha256": "4a190d3995706b86261637d7b403e036a13b5a1711b67bc3621d1f15f85145cb",
+  "sdio_pio_source_sha256": "9db258781c41a091aef02e5bf09dc581b2c3f494b12da1e78b6929bf3d8be095",
+  "sdio_clock_offset": 18
+}

@@ -1,0 +1,130 @@
+{
+  "bytes": 19064,
+  "sha256": "cd280020ed594976201eebf9ca94ef1c1ed90944e9fdf25a765c4efd0cb67af9",
+  "input": {
+    "shape": [
+      1,
+      28,
+      28,
+      1
+    ],
+    "type": 9,
+    "scale": 0.003921568859368563,
+    "zero_point": -128
+  },
+  "output": {
+    "shape": [
+      1,
+      10
+    ],
+    "type": 9,
+    "scale": 0.00390625,
+    "zero_point": -128
+  },
+  "operations": [
+    {
+      "operation": "CONV_2D",
+      "output": {
+        "shape": [
+          1,
+          26,
+          26,
+          8
+        ],
+        "type": 9,
+        "scale": 0.009167385287582874,
+        "zero_point": -128
+      }
+    },
+    {
+      "operation": "MAX_POOL_2D",
+      "output": {
+        "shape": [
+          1,
+          13,
+          13,
+          8
+        ],
+        "type": 9,
+        "scale": 0.009167385287582874,
+        "zero_point": -128
+      }
+    },
+    {
+      "operation": "CONV_2D",
+      "output": {
+        "shape": [
+          1,
+          11,
+          11,
+          16
+        ],
+        "type": 9,
+        "scale": 0.018693309277296066,
+        "zero_point": -128
+      }
+    },
+    {
+      "operation": "MAX_POOL_2D",
+      "output": {
+        "shape": [
+          1,
+          5,
+          5,
+          16
+        ],
+        "type": 9,
+        "scale": 0.018693309277296066,
+        "zero_point": -128
+      }
+    },
+    {
+      "operation": "RESHAPE",
+      "output": {
+        "shape": [
+          1,
+          400
+        ],
+        "type": 9,
+        "scale": 0.018693309277296066,
+        "zero_point": -128
+      }
+    },
+    {
+      "operation": "FULLY_CONNECTED",
+      "output": {
+        "shape": [
+          1,
+          32
+        ],
+        "type": 9,
+        "scale": 0.06596444547176361,
+        "zero_point": -128
+      }
+    },
+    {
+      "operation": "FULLY_CONNECTED",
+      "output": {
+        "shape": [
+          1,
+          10
+        ],
+        "type": 9,
+        "scale": 0.13767698407173157,
+        "zero_point": -16
+      }
+    },
+    {
+      "operation": "SOFTMAX",
+      "output": {
+        "shape": [
+          1,
+          10
+        ],
+        "type": 9,
+        "scale": 0.00390625,
+        "zero_point": -128
+      }
+    }
+  ]
+}
