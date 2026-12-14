@@ -1,0 +1,104 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+
+\begin{document}
+\title{Handwritten Digit Recognition and Application Switching on Raspberry Pi Pico}
+\author{\IEEEauthorblockN{Tanishq Vashishth}
+\IEEEauthorblockA{UNI-ID: 266058IV\\
+IAS0360 -- Home Assignment 3\\
+Tallinn University of Technology}}
+\maketitle
+
+\begin{abstract}
+A custom convolutional neural network from Home Assignment 2 was quantized and deployed on a Raspberry Pi Pico W with an LCD touchscreen. The TensorFlow Lite model occupied 19,424 bytes and achieved 98.54\% on the MNIST test set. On the Pico, it classified 47 of 50 fresh touchscreen drawings correctly (94\%). A separate timing run measured a mean inference time of 31.28 ms across three digits. The board also demonstrated both application switches. A recognized digit sequence opened the letter drawing screen, and the logout action returned to the digit screen.
+\end{abstract}
+
+\begin{IEEEkeywords}
+MNIST, digit classification, TensorFlow Lite Micro, Raspberry Pi Pico, application switching
+\end{IEEEkeywords}
+
+\section{Introduction}
+The LCD task deploys the handwritten digit classifier developed in Home Assignment 2~\cite{ha2}. The standalone digit test measures recognition on fresh touchscreen drawings. The same inference logic runs in the integrated digit application, where three predictions control access to the letter drawing interface. The optional server OCR experiment was outside the scope of this work.
+
+\section{Model and Quantization}
+The ten-epoch custom CNN has 14,410 parameters. It uses two $3\times3$ convolution layers with 8 and 16 filters and ReLU, each followed by max pooling. The flattened features feed a 32-unit dense ReLU layer and a ten-class softmax. The input is one grayscale image with shape $1\times28\times28\times1$. The output has one score for each digit from 0 to 9.
+
+The H5 checkpoint was converted to an integer TensorFlow Lite model using 512 MNIST training images for calibration. The exported model accepts and returns unsigned 8-bit tensors. Input and output scales are approximately $1/255$ and $1/256$, with both zero points equal to zero. On the 10,000-image MNIST test split, the original model scored 98.56\% and the 19,424-byte export scored 98.54\% (9,854 correct), a decrease of 0.02 percentage points.
+
+\section{Pico Deployment and Preprocessing}
+The model is embedded as a C++ byte array. TensorFlow Lite Micro registers the six operators used by the export and allocates tensors in a 96\,KiB arena. This is the configured capacity. Actual arena usage was not captured in the hardware log.
+
+The touchscreen records strokes in a drawing buffer. On LOGIN, the firmware crops each occupied box around the ink, preserves its aspect ratio while resizing it to fit within $20\times20$ pixels, and centers the grayscale digit on a dark $28\times28$ canvas. Pixels are mapped to the input tensor using its scale and zero point. The Pico runs inference on each occupied box and displays the digit with the highest output score. CLEAR resets the buffers for the next batch.
+
+\section{Touchscreen Results}
+Five fresh drawings of each digit were collected on the evaluation board. The intended digit was compared with the LCD prediction for each drawing. Table~\ref{tab:digits} accounts for all 50 attempts.
+
+\begin{table}[htbp]
+\caption{On-device recognition of 50 touchscreen drawings}
+\label{tab:digits}
+\centering
+\begin{tabular}{cccc}
+\toprule
+Digit & Correct/total & Accuracy & Misread as \\
+\midrule
+0 & 5/5 & 100\% & --- \\
+1 & 5/5 & 100\% & --- \\
+2 & 5/5 & 100\% & --- \\
+3 & 5/5 & 100\% & --- \\
+4 & 5/5 & 100\% & --- \\
+5 & 5/5 & 100\% & --- \\
+6 & 3/5 & 60\% & 0, 8 \\
+7 & 5/5 & 100\% & --- \\
+8 & 4/5 & 80\% & 0 \\
+9 & 5/5 & 100\% & --- \\
+\midrule
+Total & 47/50 & 94\% & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Digit 6 had the lowest accuracy. Two drawings of 6 were classified as 0 and 8, and one drawing of 8 was classified as 0. These digits share rounded strokes, but the predictions alone do not establish whether handwriting, preprocessing, or the classifier caused the errors. With five drawings per digit, each error changes per-digit accuracy by 20 percentage points.
+
+A separate batch of 3, 4, and 6 was timed over USB serial. Inference took 31.451, 31.232, and 31.161 ms, for a mean of 31.28 ms. Timing surrounds the model call and excludes drawing, preprocessing, and the display update. The batch produced 3, 4, and 5 and was excluded from the accuracy result.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[angle=90,width=.318\textwidth]{figures/login.jpg}\hfill
+\includegraphics[angle=90,width=.318\textwidth]{figures/letter.jpg}\hfill
+\includegraphics[angle=90,width=.318\textwidth]{figures/logout.jpg}
+\caption{Pico touchscreen during the switch. The photos show the accepted digit login, the letter drawing interface, and its logout menu.}
+\label{fig:pico}
+\end{figure*}
+
+\section{Application Switching}
+The digit firmware compares the three predictions with the sequence 2, 7, 4. A match displays the success screen and writes a one-time boot request to a watchdog scratch register. The watchdog reboots the Pico through normal flash initialization. Early in startup, the digit app consumes the request, validates the letter app's vectors, sets the vector table and stack pointer, and branches to the letter reset handler using the Lab 3.1 handoff approach~\cite{lab}. MENU and LOGOUT clear the request and reboot to the normal digit app.
+
+\begin{table}[htbp]
+\caption{Flash allocation and built image sizes}
+\label{tab:flash}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+App & Flash base & Budget & Image bytes \\
+\midrule
+Digit & \texttt{0x10000000} & 512 KiB & 191,180 \\
+Letter & \texttt{0x10140000} & 768 KiB & 61,044 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The letter image starts at offset \texttt{0x00140000} from the flash base, beyond the digit app's linker region. The Pico W's 2\,MiB flash ends at \texttt{0x10200000} (exclusive), leaving 768\,KiB for the letter app. The digit vector table is at \texttt{0x10000100}, after the 256-byte boot stage. The letter vector table starts at its image base. Both images fit in their assigned regions (Table~\ref{tab:flash}).
+
+The first deployment stalled at the redirect screen. USB readback later showed erased bytes at the letter image base after the combined UF2 transfer. The letter binary was programmed directly at its linker address using \texttt{picotool}, and readback verified both images. In the retest, the correct sequence opened the letter screen and selecting LOGOUT returned to the digit screen (Fig.~\ref{fig:pico}).
+
+\section{Conclusion}
+The quantized CNN recognized 47 of 50 touchscreen drawings on the Pico, with an average inference time of 31.28 ms across three timed calls. Digit 6 had the most errors in this sample. The board also completed both application switches after the two firmware images were verified in flash.
+
+\begin{thebibliography}{2}
+\bibitem{ha2} T. Vashishth, \emph{MNIST Digit Classification with Touchscreen Evaluation}, IAS0360 Home Assignment 2, Tallinn University of Technology, 2026.
+\bibitem{lab} Tallinn University of Technology, \emph{Application Context Switching}, IAS0360 Lab 3.1 course materials, 2026.
+\end{thebibliography}
+\end{document}

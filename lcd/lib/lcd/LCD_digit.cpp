@@ -63,27 +63,66 @@ void reset_user_input(UserInput_t* input, int index)
     if (input != NULL) {
         memset(input->InputData, 0, sizeof(input->InputData));
         input->PredictedDigit = -1;
-        char digit = FIRST_FOUR_DIGIT_STUDENT_CODE[index];
+        char digit = DIGIT_SEQUENCE[index];
         input->ExpectedDigit = digit; // set expected digit
     }
 }
 
 
-void on_login_button_pressed(void)
-{
-    if (prevent_interaction()) return;
-
-    printf("Start processing.\r\n");
-    // TODO: Apply any preprocessing steps to the input data before sending the HTTP request.
-    for (int i=0; i<DIGIT_INPUT_COUNT; i++) {
-        printf("Input %d:\n", i);
-        text_fields[i].print_data();
-        
-        TP_display_input(INPUT_IMAGE_SIZE, INPUT_IMAGE_SIZE, inference->UserInputs[i].InputData);
+// Resize the occupied region into an MNIST-sized glyph with a dark border.
+static bool prepare_digit(const uint8_t* pixels, uint8_t* output) {
+    int left = BOX_SIZE, top = BOX_SIZE, right = -1, bottom = -1;
+    for (int y = 0; y < BOX_SIZE; ++y) {
+        for (int x = 0; x < BOX_SIZE; ++x) {
+            if (!pixels[y * BOX_SIZE + x]) continue;
+            if (x < left) left = x;
+            if (y < top) top = y;
+            if (x > right) right = x;
+            if (y > bottom) bottom = y;
+        }
     }
+    memset(output, 0, INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE);
+    if (right < left) return false;
+    int width = right - left + 1, height = bottom - top + 1;
+    int longest = width > height ? width : height;
+    int iw = (20 * width + longest - 1) / longest;
+    int ih = (20 * height + longest - 1) / longest;
+    for (int y = 0; y < ih; ++y) {
+        for (int x = 0; x < iw; ++x) {
+            int count = 0;
+            for (int sy = 0; sy < 3; ++sy)
+                for (int sx = 0; sx < 3; ++sx)
+                    count += !!pixels[(top + (3*y+sy)*height/(3*ih))*BOX_SIZE
+                                      + left + (3*x+sx)*width/(3*iw)];
+            output[((28-ih)/2+y)*28+(28-iw)/2+x] = count * 255 / 9;
+        }
+    }
+    unsigned mass = 0, x_mass = 0, y_mass = 0;
+    for (int y = 0; y < 28; ++y) {
+        for (int x = 0; x < 28; ++x) {
+            unsigned value = output[y*28+x];
+            mass += value;
+            x_mass += x * value;
+            y_mass += y * value;
+        }
+    }
+    if (!mass) return false;
+    const int dx = (14 * int(mass) - int(x_mass)) / int(mass);
+    const int dy = (14 * int(mass) - int(y_mass)) / int(mass);
+    uint8_t centered[28*28] = {};
+    for (int y = 0; y < 28; ++y)
+        for (int x = 0; x < 28; ++x)
+            if (x+dx >= 0 && x+dx < 28 && y+dy >= 0 && y+dy < 28)
+                centered[(y+dy)*28+x+dx] = output[y*28+x];
+    memcpy(output, centered, sizeof(centered));
+    return true;
+}
 
-    // Send a http request
-    multicore_fifo_push_blocking(MULTICORE_RUN_INFERENCE_FLAG);
+void on_login_button_pressed(void) {
+    if (prevent_interaction()) return;
+    for (int i = 0; i < DIGIT_INPUT_COUNT; ++i)
+        prepare_digit(text_fields[i].data(), inference->UserInputs[i].InputData);
+    inference->state = PROCESSING;
 }
 
 void reset_display(void) {
@@ -130,21 +169,26 @@ void TP_DrawDigitBoard(void)
 {
     if (prevent_interaction()) return;
     
+    static bool button_handled = false;
     TP_Scan(0);
+    const bool pressed = sTP_DEV.chStatus & TP_PRESS_DOWN;
+    if (!pressed) button_handled = false;
     spi_init(SPI_PORT, 10000000);
     // printf("horizontal x:%d,y:%d\n", sTP_Draw.Xpoint, sTP_Draw.Ypoint);
 
-    if (sTP_DEV.chStatus & TP_PRESS_DOWN) {
+    if (pressed && !button_handled) {
         sTP_Draw.Color = BLACK;
 
         if (login_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
         { 
             printf("Login button pressed.\n");
+            button_handled = true;
             login_button->call_cb();
         }
         else if (clear_button->is_pressed(sTP_Draw.Xpoint, sTP_Draw.Ypoint))
         {
             printf("Clear button pressed.\n");
+            button_handled = true;
             clear_button->call_cb();
         }
         else if (sTP_Draw.Ypoint > BOX_START_Y && sTP_Draw.Ypoint < BOX_START_Y + BOX_SIZE)
@@ -152,7 +196,9 @@ void TP_DrawDigitBoard(void)
             for (int i=0; i<DIGIT_INPUT_COUNT; i++) {
                 if (text_fields[i].is_box_touched(sTP_Draw.Xpoint, sTP_Draw.Ypoint)) {
                     // register in bitmapped array
-                    text_fields[i].set_pixel(sTP_Draw.Xpoint, sTP_Draw.Ypoint);
+                    for (int dy = -2; dy <= 2; ++dy)
+                        for (int dx = -2; dx <= 2; ++dx)
+                            text_fields[i].set_pixel(sTP_Draw.Xpoint + dx, sTP_Draw.Ypoint + dy);
                     // draw on LCD
                     GUI_DrawPoint(sTP_Draw.Xpoint, sTP_Draw.Ypoint, BLACK, DOT_PIXEL_5X5, DOT_FILL_RIGHTUP);
                     break;

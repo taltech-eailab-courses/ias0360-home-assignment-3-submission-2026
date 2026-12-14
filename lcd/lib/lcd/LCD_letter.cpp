@@ -58,6 +58,10 @@ void draw_ocr_prediction(void)
 void on_send_button_pressed(void)
 {
     if (prevent_interaction()) return;
+    if (!inference->server_enabled) {
+        GUI_DisString_EN(20, 52, "OCR server option disabled", &Font16, WHITE, BLACK);
+        return;
+    }
     // TODO: Apply any preprocessing steps to the input data before sending the HTTP request.
     text_field->print_data();
     printf("start processing.\r\n");
@@ -129,7 +133,8 @@ void on_logout_button_pressed(void)
     GUI_DisString_EN(screen_center_x - (screen_center_x / 2), screen_center_y, "Logged out!", &Font24, WHITE, BLACK);
     GUI_DisString_EN(screen_center_x - (screen_center_x / 2), screen_center_y + 26, "Goodbye!", &Font20, WHITE, BLACK);
     sleep_ms(1000);
-    multicore_fifo_push_blocking(CORE1_EXIT_FLAG);
+    if (inference->server_enabled) multicore_fifo_push_blocking(CORE1_EXIT_FLAG);
+    else inference->logout_requested = true;
 }
 
 void TP_DrawBoard(void)

@@ -25,6 +25,9 @@ set(PICO_CYW43_ARCH lwip_sys_freertos CACHE STRING "" FORCE)
 
 pico_sdk_init()
 
+# Older bundled FlatBuffers expects fixed-width types to be included.
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include cstdint>")
+
 
 add_subdirectory(lib/config)
 add_subdirectory(lib/lcd)
@@ -150,18 +153,11 @@ target_link_libraries(
     font 
     config
     context
-    http_client
     pico_stdlib
     hardware_spi 
     hardware_pwm 
     pico_multicore 
     hardware_adc
-    sd_card_wrapper
-    pico_cyw43_arch_lwip_threadsafe_background
-    pico_lwip_http
-    pico_lwip_mbedtls
-    pico_mbedtls
-    pico_lwip_sntp
 )
 
 

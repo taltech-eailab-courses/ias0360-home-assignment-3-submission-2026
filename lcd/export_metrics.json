@@ -1,0 +1,31 @@
+{
+  "model_bytes": 19424,
+  "input_shape": [
+    1,
+    28,
+    28,
+    1
+  ],
+  "input_quantization": [
+    0.003921568859368563,
+    0
+  ],
+  "output_shape": [
+    1,
+    10
+  ],
+  "output_quantization": [
+    0.00390625,
+    0
+  ],
+  "mnist_correct": 9854,
+  "mnist_attempts": 10000,
+  "operators": [
+    "CONV_2D",
+    "FULLY_CONNECTED",
+    "MAX_POOL_2D",
+    "QUANTIZE",
+    "RESHAPE",
+    "SOFTMAX"
+  ]
+}

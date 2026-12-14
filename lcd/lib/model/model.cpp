@@ -1,99 +1,43 @@
-#include "tensorflow/lite/micro/tflite_bridge/micro_error_reporter.h"
-#include "tensorflow/lite/schema/schema_generated.h"
-#include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
-#include "tensorflow/lite/micro/micro_interpreter.h"
-
+#include <cstdio>
 #include "model.h"
 #include "model_settings.h"
-// TODO: Import your model data
+#include "mnist_model_data.h"
 
+Model::Model() = default;
+Model::~Model() = default;
 
+int Model::setup() {
+    model = tflite::GetModel(mnist_model_data);
+    if (model->version() != TFLITE_SCHEMA_VERSION) return 0;
 
-Model::Model() :
-    model(nullptr),
-    interpreter(nullptr),
-    input(nullptr),
-    error_reporter(nullptr)
-{
+    static tflite::MicroMutableOpResolver<6> resolver;
+    if (resolver.AddConv2D() != kTfLiteOk ||
+        resolver.AddMaxPool2D() != kTfLiteOk ||
+        resolver.AddReshape() != kTfLiteOk ||
+        resolver.AddFullyConnected() != kTfLiteOk ||
+        resolver.AddSoftmax() != kTfLiteOk ||
+        resolver.AddQuantize() != kTfLiteOk) return 0;
+
+    alignas(16) static uint8_t tensor_arena[arena_size];
+    static tflite::MicroInterpreter runtime(model, resolver, tensor_arena, arena_size);
+    interpreter = &runtime;
+    if (runtime.AllocateTensors() != kTfLiteOk) return 0;
+    input = runtime.input(0);
+    if (!input || input->type != kTfLiteUInt8 || input->bytes != 784) return 0;
+    printf("Tensor arena used: %u of %u bytes\n",
+           unsigned(runtime.arena_used_bytes()), unsigned(arena_size));
+    return 1;
 }
 
-Model::~Model()
-{
-    if (interpreter != NULL) {
-        delete interpreter;
-        interpreter = NULL;
-    }
-    if (model != NULL) {
-        delete model;
-        model = NULL;
-    }
-    if (input != NULL) {
-        delete input;
-        input = NULL;
-    }
-    if (error_reporter != NULL) {
-        delete error_reporter;
-        error_reporter = NULL;
-    }
-}
+uint8_t* Model::input_data() { return input ? input->data.uint8 : nullptr; }
+int Model::byte_size() { return input ? input->bytes : 0; }
 
-int Model::setup() 
-{
-  static tflite::MicroErrorReporter micro_error_reporter;
-  error_reporter = &micro_error_reporter;
-
-  model = tflite::GetModel(mnist_model_data);
-  if (model->version() != TFLITE_SCHEMA_VERSION) {
-    TF_LITE_REPORT_ERROR(error_reporter,
-                         "Model provided is schema version %d not equal "
-                         "to supported version %d.",
-                         model->version(), TFLITE_SCHEMA_VERSION);
-    return 0;
-  }
-
-  // TODO: Add operations according to your model.
-  static tflite::MicroMutableOpResolver<> micro_op_resolver;
-  
-  static uint8_t tensor_arena[arena_size];
-  // Build an interpreter to run the model with.
-  // NOLINTNEXTLINE(runtime-global-variables)
-  static tflite::MicroInterpreter static_interpreter(
-      model, micro_op_resolver, tensor_arena, arena_size);
-  interpreter = &static_interpreter;
-
-  // TODO: Allocate tensors for the model.
-
-  // Get information about the memory area to use for the model's input.
-  input = interpreter->input(0);
-
-  return 1;
-}
-
-uint8_t* Model::input_data() {
-  if (input == nullptr) {
-    return nullptr;
-  }
-  return input->data.uint8;
-}
-
-int Model::byte_size() {
-  if (input == nullptr) {
-    return 0;
-  }
-  return input->bytes;
-}
-
-int Model::predict()
-{
-  printf("Invocation started\n");
-  // TODO:  Run invoke inference, if error, return -1
-
-  printf("Invocation finished\n");
-
-  TfLiteTensor* output = interpreter->output(0);
-
-  int result = -1;
-  // TODO: Return an index of the output neuron, which has maximum probability.
-
-  return result;
+int Model::predict() {
+    if (!interpreter || interpreter->Invoke() != kTfLiteOk) return -1;
+    auto* output = interpreter->output(0);
+    if (!output || output->type != kTfLiteUInt8 || output->bytes != 10) return -1;
+    int best = 0;
+    for (int i = 1; i < 10; ++i)
+        if (output->data.uint8[i] > output->data.uint8[best]) best = i;
+    return best;
 }

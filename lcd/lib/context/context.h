@@ -16,6 +16,8 @@ extern "C" {
 typedef void (*app_entry_t)(void);
 
 void jump_to_image(uint32_t offset);
+void reboot_into_image(uint32_t offset);
+int dispatch_boot_image(void);
 
 #ifdef __cplusplus
 }

@@ -60,9 +60,12 @@ typedef struct {
 	State state;
 	uint8_t data[DATA_SIZE];
 	char* response;
+	bool server_enabled = true;
+	bool logout_requested = false;
 } OCR_Inference;
 
 
+void TP_DrawBoard(void);
 void Letter_Init(LCD_SCAN_DIR lcd_scan_dir, OCR_Inference* _inference);
 
 
